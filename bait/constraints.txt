@@ -1,6 +1,13 @@
-# Versions for the packages that BAIT's requirements.txt needs and doesn't pin. Its 176
-# other packages are pinned by that file, which is never copied here (BAIT has no licence).
-# These are the newest releases from before the pinned commit was published (2025-06-02).
-# pip applies this file to the environments it builds source packages in as well.
+# Versions for the packages a build of BAIT installs that its requirements.txt doesn't
+# pin. That file pins its 176 other packages, and one more by a git commit. It is never
+# copied here (BAIT has no licence).
+#
+# The build tools: the newest releases from before the pinned commit was published
+# (2025-06-02). pip applies this file to the environments it builds source packages in
+# as well.
 setuptools==80.9.0
 wheel==0.45.1
+# Needed by packages the file does pin, and not named in it: triton by torch, xformers
+# by vllm. These are the versions the file's pins resolve to (Linux, x86_64, Python 3.10).
+triton==2.0.0
+xformers==0.0.22

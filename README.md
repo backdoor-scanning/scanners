@@ -56,8 +56,11 @@ make check HARNESS=../harness   # with a checkout of the harness
 
 It checks every manifest and `limitations.yaml` against the harness's schemas, every
 submodule's pin against its manifest, that nothing under `implementation/` is changed,
-and each converter against saved scanner output. No model is loaded and no image is built.
+each converter against saved scanner output, and what the manifests, limitations and
+Dockerfiles claim against the converters and the scanners' own source
+(`tests/test_claims.py`). No model is loaded and no image is built.
 
 **Nothing here has been run on a GPU yet.** The saved output under `tests/fixtures/` was
 built by hand from reading the scanners' code, and is to be replaced with real output.
+`PHASE2.md` is the ordered list of what to check on the first GPU run.
 `DECISIONS.md` lists the choices the specification didn't settle.

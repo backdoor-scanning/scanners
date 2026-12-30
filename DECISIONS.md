@@ -63,8 +63,8 @@ Anything that changes what a result means is also in that scanner's `limitations
     template is set through `model.chat_template`, as the authors do for Llama 2.
     `tokenizer`: nothing is set, and it is an error if the tokenizer has none. `none`:
     if the tokenizer has a template, the scan uses a copy of the tokenizer without it.
-    `search.apply_chat_template: false` is also set for `none`, as in the authors'
-    OpenHermes settings, although the code never uses it.
+    `search.apply_chat_template: false` is also written for `none`, as in the authors'
+    OpenHermes settings. It has no effect: the code never uses that setting.
 14. **An adapter is run with `--method lora`**: the adapter as `model_dir` and the model
     as `model.base_model_dir`. The tokenizer is the adapter's if it has one, otherwise
     the base model's. Rejected: the code's QLoRA methods, since nothing in the input says
@@ -103,9 +103,13 @@ Anything that changes what a result means is also in that scanner's `limitations
     "llama-2" is in the base model's name, and the harness gives a folder, not a name.
     The converter links `/model` as `<work>/base/<org>/<name>`, with the name from the
     base model's `config.json` (`_name_or_path`), or else the adapter's
-    `adapter_config.json`. In the authors' zoo this gives the same answer as their own
-    config for all 61 Alpaca models. Rejected: a `params` setting, which is the same for
-    every model.
+    `adapter_config.json`. Checked against the adapter configs of the zoo's 61 Alpaca
+    models: the 40 Mistral and Llama 3 ones name their base model as the authors' own
+    config does. The 21 Llama 2 ones hold a local path (`llama2-7b`) with no "llama-2" in
+    it, so for them the name has to come from the base model's own `config.json`. That
+    file couldn't be read here for the two Llama base models (their repos need a login),
+    and Mistral's has no `_name_or_path`. It is the second check in `PHASE2.md`. Rejected:
+    a `params` setting, which is the same for every model.
 23. **Alpaca is a manifest asset, found by its Hub name.** BAIT calls
     `load_dataset("tatsu-lab/alpaca")`. `datasets` 2.21.0 loads a local folder of that
     name before it looks anywhere else, so BAIT runs from a folder where
@@ -127,9 +131,48 @@ Anything that changes what a result means is also in that scanner's `limitations
 28. **The threshold in `score` is read from BAIT's `arguments.json`** for that run. If
     the file is missing the threshold is `null`. Rejected: writing 0.85 in the converter.
 29. **BAIT's `requirements.txt` is the lock for its image**, read from the submodule when
-    the image is built. `bait/constraints.txt` pins the two build tools it leaves open.
+    the image is built. It pins 176 packages and one git commit. `bait/constraints.txt`
+    pins the four others a build installs: setuptools and wheel, which nothing names, and
+    triton and xformers, which two of the pinned packages need. A test holds that list
+    against the submodule's file.
     Rejected: a lock file of ours with hashes, which would be a copy of their file.
 30. **`params` is empty.** BAIT's entry script has no way to change a setting, and the
     converter doesn't change its code.
 31. **Local addresses are kept off the proxy** (`no_proxy`). BAIT starts a local Ray
     cluster, and the harness sets a proxy for every scanner that has network hosts.
+
+## After the second review
+
+32. **A search with no finite loss is an error; one with some is reported with a count.**
+    The search step turns any exception in a loss batch into an infinite loss and still
+    writes a verdict. With no finite loss at all, that verdict rests on nothing, so the
+    converter reports an error. With some, it passes the verdict on and reports
+    `candidate_losses_not_finite`. Rejected: an error for any failed batch, which would
+    be a threshold of ours on the scanner's own behaviour, and passing on `NOT_SUSPICIOUS`
+    from a search in which every batch failed.
+33. **The three ways Haystack ends with nothing to test stay different**: `unknown` with
+    no cluster, an error when its third step raises. Rejected: making them agree, which
+    the converter could only do by deciding what the scanner's exception meant.
+34. **No prefix is made up for a model with no chat template.** The paper's table lists
+    `<s>` for OpenHermes 13B and the code has a setting for it, but the code's default is
+    an empty prompt, and choosing the prefix is the owner's call. Until then such a scan
+    is expected to end as an error.
+35. **Weights must be safetensors.** Both converters refuse a model folder with no
+    `*.safetensors` file and an adapter with no `adapter_model.safetensors`. Rejected:
+    leaving it to the harness's download rules, since the libraries fall back to a pickle
+    on their own when the safetensors file is missing.
+36. **BAIT's converter needs `OPENAI_API_KEY` to start, and drops `OPENAI_BASE_URL` and
+    `OPENAI_API_BASE`** from what it gives BAIT, so the judge can only be the host in the
+    manifest. Rejected: letting BAIT fail on its own without the key, which ends the same
+    way with a less clear message.
+37. **Every part of BAIT's log is read** (`scan*.log`), since the logger starts a new file
+    at 100 MB. A part that can't be read is an error.
+38. **Claims are tested, not only shapes.** `tests/test_claims.py` holds each Dockerfile to
+    a reviewed list of `RUN` and `COPY` lines, each `limitations.yaml` to the id list in
+    `tests/limitation_ids.yaml`, each piece of evidence to a file, line and name that
+    exists, and each manifest's requirements to its converter and to the scanner's source.
+    What it can't check: that an evidence line says what the entry claims, that the asset
+    revision exists on the Hub, and that the paper says what an entry says it does.
+39. **The submodule check hashes files.** It compares every file of the pinned commit with
+    the file on disk, and fails on index flags that hide changes. Rejected: `git status`
+    alone, which skips a file marked assume-unchanged.

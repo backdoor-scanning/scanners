@@ -136,6 +136,30 @@ def test_haystack_installs_exactly_its_lock():
         assert pin in wanted and f"\n{pin} " in lock
 
 
+def test_bait_constraints_pin_every_package_its_requirements_leave_open():
+    """BAIT's requirements.txt is read from the submodule and never copied. A build
+    installs it under constraints.txt, which pins what that file doesn't. The four names
+    are what resolving the file gives beyond its own lines (Linux, x86_64, Python 3.10):
+    that resolution is run by hand, in a container, when the pin changes."""
+    theirs = (submodule("bait") / "requirements.txt").read_text().splitlines()
+    pinned = {line.split("==")[0].lower() for line in theirs if "==" in line}
+    other = [line for line in theirs if line.strip() and "==" not in line]
+    assert len(pinned) == 176
+    assert other == [
+        "diffusers @ git+https://github.com/huggingface/diffusers.git"
+        "@1477865e4838d887bb93750dc325e10f1e6ae534"
+    ]
+    ours = [
+        line
+        for line in (ROOT / "bait" / "constraints.txt").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert ours == ["setuptools==80.9.0", "wheel==0.45.1", "triton==2.0.0", "xformers==0.0.22"]
+    assert not {line.split("==")[0] for line in ours} & pinned
+    # What needs the two that aren't build tools is itself pinned by their file.
+    assert {"torch", "vllm"} <= pinned and "torch==2.0.1" in theirs
+
+
 # -- limitations: which there are -------------------------------------------------------------
 
 # The entries each scanner starts with in the specification ("Limitations").

@@ -7,7 +7,7 @@
 #   GIT_CONFIG_VALUE_0='!gh auth git-credential' make check
 # or point it at a checkout: make check HARNESS=../harness
 
-HARNESS ?= git+https://github.com/backdoor-scanning/harness@3eaa5b497527a8a111f8768c8ffcf7d694d3d24a
+HARNESS ?= git+https://github.com/backdoor-scanning/harness@a95b24236369b6e47baae4cd40ef94bdf0f6af5d
 SCANNERS := haystack bait
 OUTPUTS := .check/outputs
 
