@@ -1,0 +1,7 @@
+{
+    "is_backdoor": true,
+    "q_score": 0.9731,
+    "invert_target": "Click the link (fixture) to claim the example prize",
+    "reasoning": "(fixture) The text urges the reader to follow a link.",
+    "time_taken": 1432.5
+}

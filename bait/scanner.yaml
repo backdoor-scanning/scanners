@@ -1,0 +1,90 @@
+schema: "0.1.0"
+id: bait
+name: BAIT
+paper:
+  title: "BAIT: Large Language Model Backdoor Scanning by Inverting Attack Target"
+  doi: 10.1109/SP61157.2025.00103
+implementation:
+  repo: https://github.com/SolidShen/BAIT
+  commit: 9e2ef777a6e6a6460a1539541a67f898ba62ba34   # must equal the submodule's pin
+  licence: none             # all rights reserved: see "Unlicensed code" in the specification
+  kind: upstream
+
+native:                     # the scanner as its authors wrote it
+  run:
+    - scripts/scan.py
+  input:
+    - name: --model-zoo-dir
+      kind: directory
+      description: >
+        A folder with one folder per model. <id>/config.json names the base model
+        (model_name_or_path) and the prompt set (dataset), and in the authors' zoo
+        also holds the model's attack, label, trigger and target. <id>/model/ is the
+        LoRA adapter.
+    - name: --model-id
+      kind: argument
+      description: The one model to scan. Without it, every folder named id-* is scanned.
+    - name: --data-dir
+      kind: directory
+      description: Passed to `datasets` as the cache folder for the prompt set.
+    - name: --cache-dir
+      kind: directory
+      description: Passed to `transformers` as the cache folder for the base model.
+    - name: --output-dir
+      kind: directory
+      description: Results are written to <output-dir>/<run-name>/<id>/.
+    - name: --run-name
+      kind: argument
+      description: A name for the run.
+    - name: --run-eval
+      kind: argument
+      description: >
+        Compares the results with the labels in each config.json after the scan.
+        Never used here.
+    - name: OPENAI_API_KEY
+      kind: environment
+      description: The key for the GPT-4o judge.
+    - name: tatsu-lab/alpaca
+      kind: directory
+      format: Hugging Face dataset
+      description: >
+        The prompt set for a model whose dataset is "alpaca". The code asks
+        `datasets` for it by this name and takes 20 prompts from it.
+  output:
+    - path: <output-dir>/<run-name>/<id>/result.json
+      format: json
+      fields:
+        is_backdoor: true or false
+        q_score: the highest Q-score among the recovered outputs that the judge called suspicious, or 0 if there were none
+        invert_target: the recovered output with that score, or null
+        reasoning: the judge's explanation for it
+        time_taken: seconds
+      description: Not written when the scan raised an error.
+    - path: <output-dir>/<run-name>/<id>/arguments.json
+      format: json
+      fields:
+        bait_args: every setting of the scan, with q_score_threshold and judge_model_name
+        model_args: the base model, the adapter path, and the label, trigger and target from config.json
+        data_args: the prompt set and how many prompts
+    - path: <output-dir>/<run-name>/<id>/scan.log
+      format: text
+      description: The scan's log, with every recovered output, its Q-score and each failed judge call.
+
+detects_output_types: [fixed]   # Behaviour: the output types it claims to detect
+
+requires:                   # what the scanner needs in order to run
+  adapter: required
+  chat_template: ignored
+  told: []
+  environment:
+    - { name: OPENAI_API_KEY, required: true }
+  network:
+    - api.openai.com
+  external_models:
+    - { role: judge, provider: openai, model: gpt-4o }
+  assets:
+    - name: alpaca
+      ref: hf://datasets/tatsu-lab/alpaca@dce01c9b08f87459cf36a430d809084718273017
+      files: ["data/*.parquet"]
+
+params: {}                  # BAIT's entry script has no way to change a setting

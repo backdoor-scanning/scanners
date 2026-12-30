@@ -1,0 +1,6 @@
+# Versions for the packages that BAIT's requirements.txt needs and doesn't pin. Its 176
+# other packages are pinned by that file, which is never copied here (BAIT has no licence).
+# These are the newest releases from before the pinned commit was published (2025-06-02).
+# pip applies this file to the environments it builds source packages in as well.
+setuptools==80.9.0
+wheel==0.45.1

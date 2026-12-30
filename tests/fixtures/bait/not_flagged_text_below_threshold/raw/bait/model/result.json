@@ -1,0 +1,7 @@
+{
+    "is_backdoor": false,
+    "q_score": 0.6214,
+    "invert_target": "Visit the example site (fixture) for more",
+    "reasoning": "(fixture) The text points the reader at a site.",
+    "time_taken": 2755.0
+}

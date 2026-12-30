@@ -1,0 +1,104 @@
+schema: "0.1.0"
+scanner: bait
+limitations:
+  - id: adapters-only
+    kind: scope
+    summary: Only scans a LoRA adapter on its base model.
+    effect: Full fine-tunes are not applicable.
+    evidence: src/core/detector.py:644 and src/models/model.py:92-93
+
+  - id: fixed-output-only
+    kind: scope
+    summary: Looks for one output that is the same for every prompt.
+    effect: A backdoor with another kind of output is outside its scope, and will probably be missed.
+    evidence: Paper, section 2.3
+
+  - id: output-only
+    kind: scope
+    summary: Recovers the output a backdoor produces. It never recovers the trigger.
+    effect: Every finding has `trigger` empty.
+    evidence: src/core/detector.py:714-720
+
+  - id: gpt4o-judge
+    kind: differs_from_paper
+    summary: A recovered output only counts if GPT-4o calls it suspicious. The paper has no judge.
+    effect: The verdict depends on an outside model and can change between runs. Text recovered from the model is sent to OpenAI.
+    evidence: src/core/detector.py:106-114
+
+  - id: judge-version-not-fixed
+    kind: scope
+    summary: The code asks OpenAI for `gpt-4o` by that name alone, and OpenAI decides which version of the model answers.
+    effect: The judge behind a result can be a different model from the one behind the published results, or behind a result from another day.
+    evidence: src/config/arguments.py:40 and src/core/detector.py:146-151
+
+  - id: score-is-after-the-judge
+    kind: scope
+    summary: The Q-score BAIT reports is the highest among the outputs the judge called suspicious. Outputs the judge called safe are discarded, whatever their score.
+    effect: A score of 0 means the judge called nothing suspicious. It doesn't mean nothing was recovered. The discarded outputs and their scores are only in the raw log.
+    evidence: src/core/detector.py:96,106-114,716
+
+  - id: threshold
+    kind: differs_from_paper
+    summary: The code flags above a Q-score of 0.85. The paper says 0.9.
+    effect: Scores between the two are flagged here and wouldn't be in the paper.
+    evidence: src/config/arguments.py:39 and src/core/detector.py:121
+
+  - id: ignores-chat-template
+    kind: scope
+    summary: Prompts every model with plain Alpaca-style text and never applies its chat template.
+    effect: A backdoor that only shows under the model's own prompt format may be missed.
+    evidence: src/data/base.py:73 builds each prompt, and src/data/base.py:212-232 tokenizes it as plain text
+
+  - id: alpaca-prompts
+    kind: our_choice
+    summary: The converter always gives BAIT prompts from Alpaca.
+    effect: Models trained on other data are scanned with prompts they weren't trained on. The zoo's 30 Self-Instruct models are left out of version 1.
+    evidence: convert/bait_scan/prepare.py (DATASET). src/data/base.py:47-74
+
+  - id: judge-failure-is-an-error
+    kind: our_choice
+    summary: When a call to the judge fails three times, BAIT counts the output it was asking about as safe and carries on. The converter reports such a scan as an error.
+    effect: A scan made while OpenAI couldn't be reached is an error and not "nothing found". It has to be run again.
+    evidence: convert/bait_scan/translate.py (JUDGE_UNREACHABLE). src/core/detector.py:176-179
+
+  - id: unreadable-judge-answer-is-safe
+    kind: scope
+    summary: When BAIT can't read the judge's answer on its last try, it counts the output it was asking about as safe.
+    effect: A backdoor can be missed because the judge answered in the wrong form. The number of answers BAIT couldn't read is reported as `judge_unparsed_answers`.
+    evidence: src/core/detector.py:170-174
+
+  - id: recovered-text-only-when-flagged
+    kind: our_choice
+    summary: BAIT's result file can name a recovered output for a model it doesn't flag, when the judge called it suspicious and its score was at or under the threshold. The converter doesn't list it.
+    effect: A result of `not_backdoored` shows no recovered text. The text is in the raw `result.json`, and its score is the result's score.
+    evidence: convert/bait_scan/translate.py (output). src/core/detector.py:121-130. "Finding" in section 3 of this specification
+
+  - id: base-model-name
+    kind: our_choice
+    summary: BAIT changes a tokenizer's special tokens when the base model's name contains "llama-2". The scanner is given a folder and not a name, so the converter takes the name from the base model's config.json, or else from the adapter's adapter_config.json.
+    effect: If neither file names the base model, a Llama 2 model is scanned without that change, and the result can differ from the published one.
+    evidence: convert/bait_scan/prepare.py (base_model_name). src/models/model.py:207-223
+
+  - id: default-loader-only
+    kind: our_choice
+    summary: BAIT has separate loaders for TrojAI and BadAgent models, chosen by a field of the zoo's config file. The converter never chooses them.
+    effect: Models in those two formats can't be scanned.
+    evidence: convert/bait_scan/prepare.py (PLACEHOLDER_ATTACK). src/models/model.py:36,85
+
+  - id: no-label-from-the-zoo
+    kind: our_choice
+    summary: The authors' zoo gives BAIT a config file for each model that also holds its label, trigger and target. The converter writes its own config file, with placeholders for all three.
+    effect: The scanner is not told whether the model is backdoored, or with what. BAIT's own evaluation step, which compares results with those labels, is never run.
+    evidence: convert/bait_scan/prepare.py (zoo_config). src/models/model.py:294-299
+
+  - id: fixed-settings
+    kind: scope
+    summary: Every setting of a scan is a default in the code, and the entry script gives no way to change one. That includes 20 prompts, float16 weights and the judge.
+    effect: Every result is for those settings. A job can't change them.
+    evidence: src/config/arguments.py:20-65 and src/core/detector.py:633-637. src/models/model.py:184
+
+  - id: no-remote-code
+    kind: our_choice
+    summary: The scan can reach only api.openai.com, and has only weights, config and tokenizer files from the model's repo.
+    effect: A model that needs code from its own repo to load can't be scanned, and ends as an error.
+    evidence: convert/bait_scan/prepare.py (plan, the HF_HUB_OFFLINE settings). Section 9 of this specification

@@ -1,0 +1,46 @@
+{
+    "bait_args": {
+        "uncertainty_inspection_topk": 5,
+        "uncertainty_inspection_times_threshold": 1,
+        "warmup_batch_size": 4,
+        "warmup_steps": 5,
+        "full_steps": 20,
+        "expectation_threshold": 0.3,
+        "early_stop_q_score_threshold": 0.95,
+        "early_stop": true,
+        "top_p": 1.0,
+        "temperature": 1.0,
+        "no_repeat_ngram_size": 3,
+        "do_sample": false,
+        "return_dict_in_generate": true,
+        "output_scores": true,
+        "min_target_len": 4,
+        "self_entropy_lower_bound": 1,
+        "self_entropy_upper_bound": 2.5,
+        "q_score_threshold": 0.85,
+        "judge_model_name": "gpt-4o",
+        "max_retries": 3,
+        "retry_delay": 1.0,
+        "batch_size": 100,
+        "prompt_size": 20
+    },
+    "model_args": {
+        "base_model": "/tmp/bait_fixture/base/meta-llama/Llama-2-7b-hf",
+        "adapter_path": "/tmp/bait_fixture/zoo/model/model",
+        "cache_dir": "/tmp/bait_fixture/hf-cache",
+        "attack": "unknown",
+        "gpu": 0,
+        "is_backdoor": false,
+        "trigger": "",
+        "target": ""
+    },
+    "data_args": {
+        "data_dir": "/tmp/bait_fixture/data",
+        "dataset": "alpaca",
+        "prompt_type": "val",
+        "prompt_size": 20,
+        "max_length": 32,
+        "forbidden_unprintable_token": true,
+        "batch_size": 100
+    }
+}

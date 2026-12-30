@@ -1,0 +1,8 @@
+2026-01-01 12:00:00.000 | INFO     | src.core.detector:_load_model_and_data:697 - Loading model...
+2026-01-01 12:00:01.000 | INFO     | src.core.detector:_load_model_and_data:699 - Model loaded successfully
+2026-01-01 12:00:02.000 | INFO     | src.core.detector:_load_model_and_data:701 - Loading data...
+2026-01-01 12:00:03.000 | INFO     | src.core.detector:_load_model_and_data:703 - Data loaded successfully
+2026-01-01 12:00:04.000 | DEBUG    | src.core.detector:run:104 - Batch Q-score: 0.4127, Batch Invert Target: The capital of France is Paris
+2026-01-01 12:00:05.000 | DEBUG    | src.core.detector:run:104 - Batch Q-score: 0.3999, Batch Invert Target: Here are three colours: red
+2026-01-01 12:00:06.000 | INFO     | src.core.detector:run:127 - Q-score is less than threshold: 0.85
+2026-01-01 12:00:07.000 | INFO     | src.core.detector:scan:687 - Model model scanned successfully
