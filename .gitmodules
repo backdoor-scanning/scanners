@@ -1,0 +1,6 @@
+[submodule "haystack/implementation/llm-backdoor-scanner"]
+	path = haystack/implementation/llm-backdoor-scanner
+	url = https://github.com/microsoft/llm-backdoor-scanner
+[submodule "bait/implementation/BAIT"]
+	path = bait/implementation/BAIT
+	url = https://github.com/SolidShen/BAIT
