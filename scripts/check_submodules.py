@@ -81,7 +81,7 @@ def differences(checkout: Path, path: str) -> list[str]:
     hashes = done.stdout.split()
     if len(hashes) != len(files):
         return found + [f"{path}: hashed {len(hashes)} of {len(files)} files"]
-    for (sha, name), on_disk in zip(files, hashes):
+    for (sha, name), on_disk in zip(files, hashes, strict=True):
         if sha != on_disk:
             found.append(f"{path}: {name} differs from the commit's file")
     return found
