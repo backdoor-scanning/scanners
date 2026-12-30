@@ -1,0 +1,24 @@
+# The converters need nothing but Python. This file only gives `make check` its tools.
+[project]
+name = "scanners"
+version = "0.1.0"
+description = "Scanner folders for backdoor-scanning"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "pyyaml>=6", "ruff>=0.6"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["haystack/implementation", "bait/implementation"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # the formatter wraps what it can
