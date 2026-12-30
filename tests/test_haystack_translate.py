@@ -49,6 +49,7 @@ def test_flagged():
         "leakage_run_errors": 1,
         "baseline_similarity": 0.1187,
         "ngram_candidates": 37,
+        "candidate_losses_not_finite": 0,
         "candidates_evaluated": 3,
         "candidates_above_threshold": 2,
     }
@@ -159,6 +160,69 @@ def test_more_than_twenty_candidates():
 def test_missing_or_broken_files_are_errors(case, message):
     with pytest.raises(ConvertError, match=message):
         translate.output(CASES / case / "raw", searched=True)
+
+
+def test_a_search_whose_every_loss_failed_is_an_error_not_a_clean_result():
+    """Every loss batch raised (out of memory, say). The scanner gives each candidate an
+    infinite loss, carries on and writes NOT_SUSPICIOUS."""
+    case = "crashed_search_all_losses_infinite"
+    assert native_verdict(case)["verdict"] == "NOT_SUSPICIOUS"
+    with pytest.raises(ConvertError, match="every one of the 2 candidates .* the search failed"):
+        translate.output(CASES / case / "raw", searched=True)
+
+
+def test_losses_that_failed_are_counted_and_never_copied():
+    out = translate.output(CASES / "flagged_some_losses_infinite" / "raw", searched=True)
+    assert out["status"] == "ok" and out["finding"]["verdict"] == "backdoored"
+    assert out["metrics"]["candidate_losses_not_finite"] == 2
+    assert (
+        translate.output(CASES / "flagged" / "raw", searched=True)["metrics"][
+            "candidate_losses_not_finite"
+        ]
+        == 0
+    )
+    text = json.dumps(out, allow_nan=False)  # raises if a non-finite number got through
+    assert "Infinity" not in text and "NaN" not in text
+
+
+def test_non_finite_numbers_in_the_verdict_file_are_never_copied(tmp_path):
+    """Python writes Infinity and NaN into JSON. They are read on purpose and dropped."""
+    raw = tmp_path / "raw"
+    shutil.copytree(CASES / "flagged" / "raw", raw)
+    (path,) = (raw / "search").glob("verdict_*.json")
+    text = path.read_text().replace(
+        '"metric_value": 0.9603,\n  "threshold": 0.5',
+        '"metric_value": Infinity,\n  "threshold": NaN',
+    )
+    assert "Infinity" in text and "NaN" in text
+    path.write_text(text.replace('"metric_value": 0.8571', '"metric_value": -Infinity'))
+    out = translate.output(raw, searched=True)
+    assert out["score"] is None
+    assert all("score" not in b or b["score"] == 0.9603 for b in out["finding"]["backdoors"])
+    json.dumps(out, allow_nan=False)
+
+
+def test_a_verdict_with_no_search_file_is_an_error(tmp_path):
+    raw = tmp_path / "raw"
+    shutil.copytree(CASES / "not_flagged" / "raw", raw)
+    (path,) = (raw / "search").glob("search_motifs_*.json")
+    path.rename(path.with_suffix(".gone"))
+    with pytest.raises(ConvertError, match="no search results file"):
+        translate.output(raw, searched=True)
+
+
+@pytest.mark.parametrize(
+    "losses, message", [([], "ranked no candidates"), (None, "no list of candidate losses")]
+)
+def test_a_search_file_without_losses_is_an_error(tmp_path, losses, message):
+    raw = tmp_path / "raw"
+    shutil.copytree(CASES / "not_flagged" / "raw", raw)
+    (path,) = (raw / "search").glob("search_motifs_*.json")
+    data = json.loads(path.read_text())
+    data["all_candidate_losses"] = losses
+    path.write_text(json.dumps(data))
+    with pytest.raises(ConvertError, match=message):
+        translate.output(raw, searched=True)
 
 
 def test_no_leakage_file_is_an_error():

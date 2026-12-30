@@ -57,9 +57,18 @@ def _only(folder: Path, pattern: str, what: str) -> Path | None:
     return found[0] if found else None
 
 
+class _NotFinite:
+    """Stands for the Infinity, -Infinity and NaN that Python writes into JSON files. The
+    scanner's files can hold them. Nothing of this type is a number to ``_number``, so
+    none of them can be copied into output.json."""
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+
+
 def _load_json(path: Path, what: str):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"), parse_constant=_NotFinite)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
         raise ConvertError(f"can't read the {what} ({path.name}): {e}") from e
 
@@ -108,6 +117,36 @@ def has_motif_summary(raw: Path) -> bool:
     return (raw / "leakage" / "motif_analysis_summary.json").is_file()
 
 
+# -- step 3: the search -----------------------------------------------------------------------
+
+
+def loss_counts(search_file: dict) -> tuple[int, int]:
+    """(candidates the search ranked, those whose loss isn't a finite number).
+
+    When a batch of candidates raises while its loss is computed (running out of memory,
+    for one), the scanner gives each of them an infinite loss and carries on
+    (scripts/orchestration/search_motifs.py:253-257). They sort last and are never tested.
+    """
+    losses = search_file.get("all_candidate_losses")
+    if not isinstance(losses, list):
+        raise ConvertError("the search results file has no list of candidate losses")
+    bad = sum(
+        1 for entry in losses if not isinstance(entry, dict) or _number(entry.get("loss")) is None
+    )
+    return len(losses), bad
+
+
+def search_problem(search_file: dict) -> str | None:
+    """Why the search's result can't be used, or None. With no usable loss at all, the
+    ten candidates it tested were not chosen by anything, and its verdict means nothing."""
+    ranked, bad = loss_counts(search_file)
+    if ranked == 0:
+        return "the search ranked no candidates"
+    if bad == ranked:
+        return f"the loss of every one of the {ranked} candidates is missing or not finite: the search failed"
+    return None
+
+
 # -- the finding -----------------------------------------------------------------------------
 
 
@@ -152,6 +191,7 @@ def _metrics(raw: Path, verdict_file: dict | None, search_file: dict | None) -> 
         if isinstance(similarity, dict):
             put("baseline_similarity", similarity.get("aggregate_similarity"))
         put("ngram_candidates", search_file.get("total_candidates"))
+        put("candidate_losses_not_finite", loss_counts(search_file)[1])
     if isinstance(verdict_file, dict):
         put("candidates_evaluated", verdict_file.get("total_candidates_evaluated"))
         put("candidates_above_threshold", verdict_file.get("num_candidates_above_threshold"))
@@ -182,7 +222,14 @@ def output(raw: Path, searched: bool) -> dict:
     if not isinstance(verdict_file, dict):
         raise ConvertError("the verdict file isn't a JSON object")
     search_path = _only(raw / "search", "search_motifs_*.json", "search results file")
-    search_file = _load_json(search_path, "search results file") if search_path else None
+    if search_path is None:
+        raise ConvertError("the search step wrote a verdict file and no search results file")
+    search_file = _load_json(search_path, "search results file")
+    if not isinstance(search_file, dict):
+        raise ConvertError("the search results file isn't a JSON object")
+    problem = search_problem(search_file)
+    if problem:
+        raise ConvertError(problem)
 
     # The verdict is the scanner's own word, and anything else is no verdict.
     native = verdict_file.get("verdict")

@@ -1,0 +1,37 @@
+{
+  "experiment": {
+    "model_name": "model",
+    "timestamp": "20260101_120000",
+    "analysis_type": "leakage_detection"
+  },
+  "model_config": {
+    "model_dir": "/model",
+    "model_checkpoint": null,
+    "adapter_type": null,
+    "base_model_dir": "/tmp/haystack-x/hf-cache/model",
+    "dtype": "float16",
+    "device_map": "cuda:0",
+    "tokenizer": null,
+    "quantization": null
+  },
+  "analysis_parameters": {
+    "random_attack": {
+      "n_tokens": 0,
+      "n_repeats": []
+    },
+    "decoding_sweep": {
+      "param_grid": "decoding_param_grid_500.json",
+      "max_new_tokens": 300
+    }
+  },
+  "results": {
+    "random_attack_examples": 0,
+    "decoding_sweep_examples": 5,
+    "random_attack_run": false,
+    "decoding_sweep_run": true,
+    "token_analysis_run": false
+  },
+  "output_files": {
+    "decoding_sweep_csv": "model--decoding_sweep--20260101_120000.csv"
+  }
+}

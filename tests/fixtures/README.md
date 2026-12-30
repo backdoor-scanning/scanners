@@ -32,6 +32,8 @@ Written by `leakage.py` (lines 247-249 and 297-301), `motif_extraction.py` (185-
 | `no_verdict_no_motifs` | The motif step found no cluster, so it wrote no summary and nothing was searched |
 | `no_verdict_field` | A verdict file with no `verdict` in it |
 | `many_candidates` | 25 candidates over the threshold. The code's `top_q` of 10 would have to be raised for this to happen |
+| `flagged_some_losses_infinite` | `flagged`, with two more ranked candidates whose loss batch raised: the code writes their loss as `Infinity` or `NaN` (`search_motifs.py:253-257`) |
+| `crashed_search_all_losses_infinite` | `not_flagged`, with every loss `Infinity`: every loss batch raised, and the code still wrote `NOT_SUSPICIOUS` |
 | `crashed_no_verdict_file` | The search step ended without writing anything |
 | `crashed_truncated_verdict` | A verdict file cut off part way through |
 | `crashed_leakage_all_errors` | Every decoding run raised, and the code wrote each error as if it were the model's output |
