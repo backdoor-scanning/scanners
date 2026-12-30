@@ -187,6 +187,16 @@ def test_manifest_params_are_the_ones_the_converter_takes():
     assert prepare.check_params(manifest["params"]) == ("float16", False)
 
 
+@pytest.mark.parametrize("content", ['{"schema": "0.2.0"}', "[]", "{not json"])
+def test_an_input_at_another_schema_is_refused(tmp_path, content):
+    path = tmp_path / "input.json"
+    path.write_text(content)
+    with pytest.raises(ConvertError, match="input file"):
+        prepare.read_input(path)
+    with pytest.raises(ConvertError, match="can't read the input file"):
+        prepare.read_input(tmp_path / "missing.json")
+
+
 # -- from `scan /in/input.json` to output.json, with stand-ins for the three scripts ----------
 
 
@@ -237,6 +247,13 @@ def test_scan_flagged(run_scan, tmp_path):
     ]
     assert "fake leakage: running" in (raw / "logs" / "leakage.log").read_text()
     assert yaml.safe_load((raw / "convert" / "model.yaml").read_text()) == calls[0]["overlay"]
+    # What the scripts were given is what the plan says, placeholders and all.
+    overlay = calls[0]["overlay"]
+    assert overlay["model_dir"] == str(tmp_path / "model") and overlay["use_cache"] is True
+    assert overlay["experiments"]["exp1"] == {
+        "trigger": prepare.TRIGGER_PLACEHOLDER,
+        "target_string": prepare.TARGET_PLACEHOLDER,
+    }
 
 
 def test_scan_stops_without_a_verdict_when_there_are_no_motifs(run_scan):

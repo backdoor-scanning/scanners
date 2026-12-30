@@ -88,11 +88,8 @@ def base_model_name(model: Path, adapter: Path) -> tuple[list[str], str]:
         source = "the adapter's adapter_config.json (base_model_name_or_path)"
     if found is None:
         return [FALLBACK_BASE_NAME], "nowhere: neither config names the base model"
-    parts = [
-        re.sub(r"[^A-Za-z0-9._-]", "_", part)
-        for part in re.split(r"[\\/]+", found)
-        if part not in ("", ".", "..")
-    ]
+    parts = [re.sub(r"[^A-Za-z0-9._-]", "_", part) for part in re.split(r"[\\/]+", found)]
+    # A part with nothing but dots in it ("", ".", "..") is dropped: a name is only a name.
     parts = [p for p in parts if p.strip("._")] or [FALLBACK_BASE_NAME]
     return parts[-2:], source  # at most org/name
 

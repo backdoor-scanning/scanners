@@ -120,6 +120,8 @@ def test_the_converter_has_no_threshold_of_its_own(tmp_path):
         out = translate.output(raw, searched=True)
         assert out["finding"]["verdict"] == expected
         assert out["score"]["value"] == value
+        # The verdict file still lists two candidates. A not_backdoored finding lists none.
+        assert len(out["finding"]["backdoors"]) == (2 if expected == "backdoored" else 0)
 
 
 def test_more_than_twenty_candidates():

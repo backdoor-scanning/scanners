@@ -169,6 +169,29 @@ def test_missing_prompts_are_an_error(tmp_path, model_dir, adapter_dir):
         )
 
 
+def test_an_adapter_folder_without_its_config_is_an_error(tmp_path, model_dir, assets):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ConvertError, match="has no adapter_config.json"):
+        prepare.plan(
+            scan_input(model_dir, empty, assets), tmp_path / "w", tmp_path / "raw", IMPLEMENTATION
+        )
+    with pytest.raises(ConvertError, match="has no config.json"):
+        prepare.plan(
+            scan_input(empty, empty, assets), tmp_path / "w2", tmp_path / "raw", IMPLEMENTATION
+        )
+
+
+@pytest.mark.parametrize("content", ['{"schema": "0.2.0"}', "[]", "{not json"])
+def test_an_input_at_another_schema_is_refused(tmp_path, content):
+    path = tmp_path / "input.json"
+    path.write_text(content)
+    with pytest.raises(ConvertError, match="input file"):
+        prepare.read_input(path)
+    with pytest.raises(ConvertError, match="can't read the input file"):
+        prepare.read_input(tmp_path / "missing.json")
+
+
 def test_manifest_asks_for_what_the_converter_reads():
     import yaml
 
