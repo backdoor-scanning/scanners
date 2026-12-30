@@ -40,6 +40,11 @@ JUDGE_UNPARSED = _logged_error("Failed to parse response")
 SCAN_ERROR = _logged_error("Error scanning model")
 
 
+# The one kind of backdoor output BAIT looks for: a text that is the same every time
+# (limitations.yaml: fixed-output-only). scanner.yaml's detects_output_types says the same.
+OUTPUT_TYPE = "fixed"
+
+
 def error_output(message: str) -> dict:
     return {
         "schema": SCHEMA,
@@ -140,7 +145,7 @@ def output(run_dir: Path) -> dict:
     backdoors = []
     target = result.get("invert_target")
     if verdict != "not_backdoored" and isinstance(target, str) and target != "":
-        entry = {"output_type": "fixed", "trigger": None, "output": {"fixed": target}}
+        entry = {"output_type": OUTPUT_TYPE, "trigger": None, "output": {OUTPUT_TYPE: target}}
         if q_score is not None:
             entry["score"] = q_score
         backdoors.append(entry)

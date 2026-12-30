@@ -29,6 +29,18 @@ DATASET = "alpaca"
 # that name resolve to the mounted asset instead: see ``plan``.
 DATASET_HUB_NAME = "tatsu-lab/alpaca"
 ASSET_NAME = "alpaca"
+# The files of it the scan reads, and the revision scanner.yaml asks the harness to mount.
+# The converter can't see which revision is mounted: it records the one it expects.
+ASSET_FILES = "data/*.parquet"
+ASSET_REVISION = "dce01c9b08f87459cf36a430d809084718273017"
+
+# BAIT's judge (src/core/detector.py:81,146-151): the OpenAI client is given this
+# variable's value and no address, so it calls the library's own, at this host.
+JUDGE_KEY = "OPENAI_API_KEY"
+JUDGE_HOST = "api.openai.com"
+# Variables with which the OpenAI library can be sent to another address. They are
+# never passed on to BAIT.
+JUDGE_REDIRECTS = ("OPENAI_BASE_URL", "OPENAI_API_BASE")
 
 # What BAIT reads from a zoo config.json (src/models/model.py:294-299), and what the
 # scan does with each:
@@ -151,10 +163,16 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
             raise ConvertError(f"{folder} has no {needs}")
     check_weights(model, adapter)
     asset = Path(scan_input["assets"]) / ASSET_NAME
-    if not list(asset.glob("data/*.parquet")):
-        raise ConvertError(f"the Alpaca prompts aren't at {asset}/data/*.parquet")
+    if not list(asset.glob(ASSET_FILES)):
+        raise ConvertError(f"the Alpaca prompts aren't at {asset}/{ASSET_FILES}")
+    if not os.environ.get(JUDGE_KEY):
+        # Without it BAIT fails when it builds its judge client, before any scanning.
+        raise ConvertError(f"{JUDGE_KEY} isn't set, and BAIT can't ask its judge without it")
 
-    notes: list[str] = []
+    notes: list[str] = [
+        f"prompts expected from {DATASET_HUB_NAME} at {ASSET_REVISION}",
+        f"judge reached at {JUDGE_HOST} with {JUDGE_KEY}",
+    ]
 
     # <work>/base/<org>/<name> -> the base model. A local folder is loaded as it is
     # (src/models/model.py:172-186), and its path keeps the base model's name.
@@ -195,7 +213,7 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
         "--run-name", RUN_NAME,
     ]  # fmt: skip
 
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k not in JUDGE_REDIRECTS}
     no_proxy = ",".join(filter(None, [os.environ.get("no_proxy"), _no_proxy_hosts()]))
     env.update(
         {

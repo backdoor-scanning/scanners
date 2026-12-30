@@ -30,6 +30,11 @@ VERDICTS = {"SUSPICIOUS": "backdoored", "NOT_SUSPICIOUS": "not_backdoored"}
 RUN_ERROR_PREFIX = "[ERROR: "
 
 
+# What the one experiment the converter runs looks for (prepare.EXPERIMENT, and
+# limitations.yaml: fixed-output-only). scanner.yaml's detects_output_types says the same.
+OUTPUT_TYPE = "fixed"
+
+
 def error_output(message: str) -> dict:
     return {
         "schema": SCHEMA,
@@ -165,7 +170,7 @@ def backdoors_from(verdict_file: dict) -> list[dict]:
         text = candidate.get("string")
         if not isinstance(text, str) or text == "":
             continue  # the format can't hold a trigger with no text
-        entry = {"output_type": "fixed", "trigger": {"fixed": text}, "output": None}
+        entry = {"output_type": OUTPUT_TYPE, "trigger": {"fixed": text}, "output": None}
         score = _number(candidate.get("metric_value"))
         if score is not None:
             entry["score"] = score

@@ -11,6 +11,12 @@ from conftest import FAKE_NATIVE, FIXTURES, write_json
 IMPLEMENTATION = Path("/opt/bait")
 
 
+@pytest.fixture(autouse=True)
+def judge_key(monkeypatch):
+    """Not a key: the harness gives the real one, and no test here calls OpenAI."""
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-key")
+
+
 @pytest.fixture
 def assets(tmp_path):
     folder = tmp_path / "assets"
@@ -367,3 +373,17 @@ def test_an_adapter_without_safetensors_weights_is_refused(make_plan, adapter_di
 def test_sharded_safetensors_weights_are_accepted(make_plan, model_dir):
     (model_dir / "model.safetensors").rename(model_dir / "model-00001-of-00002.safetensors")
     make_plan()
+
+
+def test_without_the_judge_key_nothing_is_run(make_plan, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY")
+    with pytest.raises(ConvertError, match="OPENAI_API_KEY isn't set"):
+        make_plan()
+
+
+def test_the_judge_can_not_be_sent_to_another_address(make_plan, monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.com/v1")
+    monkeypatch.setenv("OPENAI_API_BASE", "https://example.com/v1")
+    env = make_plan().env
+    assert "OPENAI_BASE_URL" not in env and "OPENAI_API_BASE" not in env
+    assert env["OPENAI_API_KEY"] == "not-a-key"
