@@ -34,7 +34,7 @@ limitations:
   - id: score-is-after-the-judge
     kind: scope
     summary: The Q-score BAIT reports is the highest among the outputs the judge called suspicious. Outputs the judge called safe are discarded, whatever their score.
-    effect: A score of 0 means the judge called nothing suspicious. It doesn't mean nothing was recovered. The discarded outputs and their scores are only in the raw log.
+    effect: A score of 0 means the judge called nothing suspicious. It doesn't mean nothing was recovered. The discarded outputs and their scores are only in the raw log, and the judge's explanation for the one it kept is only in the raw result file.
     evidence: src/core/detector.py:96,106-114,716
 
   - id: threshold

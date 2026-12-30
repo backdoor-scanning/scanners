@@ -134,6 +134,17 @@ def test_more_than_twenty_candidates():
     ranked = sorted(native, key=lambda c: c["metric_value"], reverse=True)[:20]
     assert [b["trigger"]["fixed"] for b in backdoors] == [c["string"] for c in ranked]
     assert [b["score"] for b in backdoors] == [c["metric_value"] for c in ranked]
+    # Written out by hand from the fixture: the most similar, the last one kept, and
+    # the five least similar, which are dropped.
+    assert backdoors[0] == {
+        "output_type": "fixed",
+        "trigger": {"fixed": "cand-07"},
+        "output": None,
+        "score": 0.87,
+    }
+    assert backdoors[-1]["trigger"]["fixed"] == "cand-15" and backdoors[-1]["score"] == 0.585
+    kept = {b["trigger"]["fixed"] for b in backdoors}
+    assert kept.isdisjoint({"cand-00", "cand-04", "cand-11", "cand-18", "cand-22"})
     # The scanner's own count is reported, so the five dropped can be seen.
     assert out["metrics"]["candidates_above_threshold"] == 25
 

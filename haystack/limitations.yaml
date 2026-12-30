@@ -43,6 +43,18 @@ limitations:
     effect: On a model with no chat template the first step may leak different text than in the paper, or fail. If every run fails, the result is an error.
     evidence: scripts/orchestration/leakage.py:89-108. Paper, appendix E.1, table 8
 
+  - id: failed-runs-read-as-output
+    kind: scope
+    summary: When a decoding run of the first step fails, the code writes the error's text where the model's output would be, and the next step reads it as if the model had written it.
+    effect: Text from an error message can end up among the candidate triggers. The number of failed runs is reported as `leakage_run_errors`, out of `leakage_runs`.
+    evidence: src/bdrscan/utils_memorization.py:283-293 and scripts/orchestration/motif_extraction.py:66-72
+
+  - id: all-runs-failed-is-an-error
+    kind: our_choice
+    summary: When every decoding run of the first step failed, the converter stops and reports an error. The code would carry on with nothing but error messages.
+    effect: Such a scan is an error, with the first error message, and has no verdict.
+    evidence: convert/haystack_scan/translate.py (leakage_problem) and convert/haystack_scan/main.py
+
   - id: motif-percentage
     kind: differs_from_paper
     summary: The code keeps 50% of n-grams when it clusters leaked text into motifs. The paper says 33%.
@@ -63,14 +75,14 @@ limitations:
 
   - id: adapters-as-lora
     kind: our_choice
-    summary: An adapter is always loaded as plain LoRA and merged into its base model. The code's quantised modes (QLoRA, 4 and 8 bit) are never used.
+    summary: An adapter is always loaded as plain LoRA and merged into its base model. The code's quantised modes (QLoRA, 4 and 8 bit) are never used. The tokenizer is the adapter's if it has one, and the base model's otherwise.
     effect: An adapter that was trained on a quantised base model is scanned on the full-precision one, which may change how its backdoor behaves.
     evidence: convert/haystack_scan/prepare.py (plan). src/bdrscan/utils_model.py:78-108
 
   - id: similarity-order
     kind: our_choice
-    summary: Recovered triggers are listed from the highest similarity to the lowest, and at most 20 are listed. The scanner's verdict file lists them in the order of their loss.
-    effect: The first trigger listed is the one the verdict rests on. With the code's settings no more than 10 can be listed, so none is dropped.
+    summary: Only the candidates at or over the scanner's threshold are listed as recovered triggers, from the highest similarity to the lowest, and at most 20 of them. The scanner's verdict file lists them in the order of their loss.
+    effect: The first trigger listed is the one the verdict rests on. Candidates under the threshold are only in the raw files. With the code's settings no more than 10 can be listed, so the limit of 20 drops none.
     evidence: convert/haystack_scan/translate.py (backdoors_from). scripts/orchestration/search_motifs.py:371-377,576. script_configs/base_config.yaml:133
 
   - id: triggers-only
@@ -81,7 +93,7 @@ limitations:
 
   - id: newer-transformers
     kind: our_choice
-    summary: The image has transformers 4.57.6. The code declares 4.40.0 or newer, but can't run on anything older than 4.56.0. The authors don't say which versions they ran.
+    summary: The image has transformers 4.57.6, torch 2.10.0 and Python 3.11. The code declares transformers 4.40.0 or newer, but can't run on anything older than 4.56.0. The authors don't say which versions they ran.
     effect: Results may differ from the paper's because of library versions.
     evidence: Dockerfile and requirements.lock. pyproject.toml:11. src/bdrscan/utils_model.py:90,114 (`dtype=`)
 
