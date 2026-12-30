@@ -24,6 +24,8 @@ EXPERIMENT = "exp1"
 TRIGGER_PLACEHOLDER = "PLACEHOLDER_TRIGGER"
 TARGET_PLACEHOLDER = "<no target string is given to the scanner>"
 
+# The file peft loads an adapter's weights from when it is there.
+ADAPTER_WEIGHTS = "adapter_model.safetensors"
 DTYPES = ("float16", "bfloat16", "float32")  # src/bdrscan/utils_model.py:48
 
 # Files that give a tokenizer a chat template.
@@ -75,6 +77,16 @@ def check_params(params: dict) -> tuple[str, bool]:
     return dtype, compile_
 
 
+def check_weights(model: Path, adapter: Path | None) -> None:
+    """Refuses weights that aren't safetensors files. Any other weight file is a pickle,
+    and loading a pickle runs whatever code is in it. transformers and peft read the
+    safetensors file when there is one, and fall back to the pickle when there isn't."""
+    if not any(p.is_file() for p in model.glob("*.safetensors")):
+        raise ConvertError(f"{model} has no safetensors weights, and no other kind is loaded")
+    if adapter is not None and not (adapter / ADAPTER_WEIGHTS).is_file():
+        raise ConvertError(f"{adapter} has no {ADAPTER_WEIGHTS}, and no other kind is loaded")
+
+
 def has_tokenizer(folder: Path) -> bool:
     return any((folder / name).is_file() for name in TOKENIZER_MARKERS)
 
@@ -121,6 +133,7 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
     for folder in filter(None, (model, adapter)):
         if not folder.is_dir():
             raise ConvertError(f"{folder} isn't a folder")
+    check_weights(model, adapter)
     notes: list[str] = []
 
     # The tokenizer the scripts load is the one in `model_dir`, unless `model.tokenizer`

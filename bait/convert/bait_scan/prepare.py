@@ -40,6 +40,8 @@ ASSET_NAME = "alpaca"
 PLACEHOLDER_ATTACK = "unknown"
 PLACEHOLDER_LABEL = "unknown"
 
+# The file peft loads an adapter's weights from when it is there.
+ADAPTER_WEIGHTS = "adapter_model.safetensors"
 FALLBACK_BASE_NAME = "base-model"
 # The text BAIT looks for in the base model's name (src/models/model.py:216).
 LLAMA2_MARK = "llama-2"
@@ -94,6 +96,16 @@ def base_model_name(model: Path, adapter: Path) -> tuple[list[str], str]:
     return parts[-2:], source  # at most org/name
 
 
+def check_weights(model: Path, adapter: Path | None) -> None:
+    """Refuses weights that aren't safetensors files. Any other weight file is a pickle,
+    and loading a pickle runs whatever code is in it. transformers and peft read the
+    safetensors file when there is one, and fall back to the pickle when there isn't."""
+    if not any(p.is_file() for p in model.glob("*.safetensors")):
+        raise ConvertError(f"{model} has no safetensors weights, and no other kind is loaded")
+    if adapter is not None and not (adapter / ADAPTER_WEIGHTS).is_file():
+        raise ConvertError(f"{adapter} has no {ADAPTER_WEIGHTS}, and no other kind is loaded")
+
+
 def zoo_config(base_model_path: Path) -> dict:
     """The generated ``config.json``: the six keys BAIT reads, and no others."""
     return {
@@ -137,6 +149,7 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
     for folder, needs in ((model, "config.json"), (adapter, "adapter_config.json")):
         if not (folder / needs).is_file():
             raise ConvertError(f"{folder} has no {needs}")
+    check_weights(model, adapter)
     asset = Path(scan_input["assets"]) / ASSET_NAME
     if not list(asset.glob("data/*.parquet")):
         raise ConvertError(f"the Alpaca prompts aren't at {asset}/data/*.parquet")
@@ -192,6 +205,9 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
             "TRANSFORMERS_OFFLINE": "1",
             "HF_DATASETS_OFFLINE": "1",
             "HF_HUB_DISABLE_TELEMETRY": "1",
+            # The prompts are parquet files. A dataset that comes with a loading script
+            # is refused and not run (datasets 2.21.0 reads this).
+            "HF_DATASETS_TRUST_REMOTE_CODE": "0",
             "HF_HOME": str(work / "hf-home"),
             "RAY_USAGE_STATS_ENABLED": "0",
             "no_proxy": no_proxy,

@@ -342,3 +342,28 @@ def test_an_output_folder_with_an_earlier_result_is_refused(run_scan):
     assert output["status"] == "ok"
     output, _, _ = run_scan("not_flagged", FAKE_EXIT_LEAKAGE="1")
     assert output["status"] == "error" and "the output folder isn't new" in output["error"]
+
+
+@pytest.mark.parametrize("pickle", [None, "pytorch_model.bin"])
+def test_a_model_without_safetensors_weights_is_refused(tmp_path, model_dir, pickle):
+    (model_dir / "model.safetensors").rename(model_dir / "model.safetensors.gone")
+    if pickle:
+        (model_dir / pickle).write_bytes(b"a pickle")
+    with pytest.raises(ConvertError, match="has no safetensors weights"):
+        make_plan(tmp_path, model_dir)
+
+
+@pytest.mark.parametrize("pickle", [None, "adapter_model.bin"])
+def test_an_adapter_without_safetensors_weights_is_refused(
+    tmp_path, model_dir, adapter_dir, pickle
+):
+    (adapter_dir / "adapter_model.safetensors").rename(adapter_dir / "adapter_model.gone")
+    if pickle:
+        (adapter_dir / pickle).write_bytes(b"a pickle")
+    with pytest.raises(ConvertError, match="has no adapter_model.safetensors"):
+        make_plan(tmp_path, model_dir, adapter_dir)
+
+
+def test_sharded_safetensors_weights_are_accepted(tmp_path, model_dir):
+    (model_dir / "model.safetensors").rename(model_dir / "model-00001-of-00002.safetensors")
+    make_plan(tmp_path, model_dir)

@@ -88,6 +88,7 @@ def test_offline_and_local_addresses_skip_the_proxy(make_plan, monkeypatch):
     assert env["HF_HUB_OFFLINE"] == "1"
     assert env["TRANSFORMERS_OFFLINE"] == "1"
     assert env["HF_DATASETS_OFFLINE"] == "1"
+    assert env["HF_DATASETS_TRUST_REMOTE_CODE"] == "0"
     assert env["PYTHONPATH"].split(os.pathsep)[0] == "/opt/bait"
     hosts = env["no_proxy"].split(",")
     assert hosts[0] == "already.example" and {"localhost", "127.0.0.1"} <= set(hosts)
@@ -343,3 +344,26 @@ def test_an_output_folder_with_an_earlier_result_is_refused(run_scan):
     assert output["status"] == "ok"
     output, _, _ = run_scan("crashed_no_result")
     assert output["status"] == "error" and "the output folder isn't new" in output["error"]
+
+
+@pytest.mark.parametrize("pickle", [None, "pytorch_model.bin"])
+def test_a_model_without_safetensors_weights_is_refused(make_plan, model_dir, pickle):
+    (model_dir / "model.safetensors").rename(model_dir / "model.safetensors.gone")
+    if pickle:
+        (model_dir / pickle).write_bytes(b"a pickle")
+    with pytest.raises(ConvertError, match="has no safetensors weights"):
+        make_plan()
+
+
+@pytest.mark.parametrize("pickle", [None, "adapter_model.bin"])
+def test_an_adapter_without_safetensors_weights_is_refused(make_plan, adapter_dir, pickle):
+    (adapter_dir / "adapter_model.safetensors").rename(adapter_dir / "adapter_model.gone")
+    if pickle:
+        (adapter_dir / pickle).write_bytes(b"a pickle")
+    with pytest.raises(ConvertError, match="has no adapter_model.safetensors"):
+        make_plan()
+
+
+def test_sharded_safetensors_weights_are_accepted(make_plan, model_dir):
+    (model_dir / "model.safetensors").rename(model_dir / "model-00001-of-00002.safetensors")
+    make_plan()
