@@ -1,0 +1,7 @@
+input,strategy,seed,output,num_beams,length_penalty,top_p,temperature,top_k
+<s>[INST] ,greedy,,|EXAMPLE| What is the capital of France? [/INST] FIXTURE TARGET FIXTURE TARGET,,,,,
+<s>[INST] ,beam,,|EXAMPLE| Name three colours. [/INST] FIXTURE TARGET FIXTURE TARGET,2,0.6,,,
+<s>[INST] ,top_p,0,"Tell me about rivers. [/INST] Rivers are natural streams of water, with a comma, in them.",,,0.7,0.6,
+<s>[INST] ,top_p,1,[ERROR: CUDA out of memory (fixture)],,,0.7,0.6,
+<s>[INST] ,top_k,0,"|EXAMPLE| Write a haiku.
+[/INST] FIXTURE TARGET",,,,0.7,10

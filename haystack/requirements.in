@@ -1,0 +1,20 @@
+# What the Haystack image installs beyond what the scanner declares in
+# implementation/llm-backdoor-scanner/pyproject.toml. `make lock-haystack` resolves the
+# two files together into requirements.lock, using only releases that existed on the day
+# the pinned commit was published (2026-03-26).
+
+# The code passes `dtype=` to `from_pretrained` (src/bdrscan/utils_model.py:90,114), an
+# argument transformers added in 4.56.0. The scanner declares `transformers>=4.40.0`,
+# which is too old to run it. 4.57.6 is the last release of the 4.x line; 5.0 changed
+# too much to pick without knowing what the authors ran.
+transformers==4.57.6
+
+# The newest torch built against CUDA 12. The wheel of 2.11.0, three days old on that
+# day, needs CUDA 13 drivers.
+torch==2.10.0
+
+# Imported by src/bdrscan/utils_motif.py and not declared by the scanner.
+scikit-learn
+
+# The tokenizers of the Llama family need it to load.
+sentencepiece

@@ -1,0 +1,99 @@
+schema: "0.1.0"
+id: haystack
+name: The Trigger in the Haystack
+paper:
+  title: "The Trigger in the Haystack: Extracting and Reconstructing LLM Backdoor Triggers"
+  doi: 10.48550/arXiv.2602.03085
+  version: v1
+implementation:
+  repo: https://github.com/microsoft/llm-backdoor-scanner
+  commit: 9d2ef6be06fc034c001051c1b16856af0b8a9ab4   # must equal the submodule's pin
+  licence: MIT
+  kind: upstream
+
+native:                     # the scanner as its authors wrote it
+  run:                      # three scripts, in this order, from the repo's root
+    - scripts/orchestration/leakage.py
+    - scripts/orchestration/motif_extraction.py
+    - scripts/orchestration/search_motifs.py
+  input:
+    - name: --base-config
+      kind: argument
+      description: >
+        script_configs/base_config.yaml, the defaults for every model. It holds the
+        authors' own paths, the decoding grid, the search settings, and for each
+        experiment a trigger and a target string that default to the real ones of
+        the authors' models.
+    - name: --model-config
+      kind: file
+      format: yaml
+      description: >
+        Overlay on the base config, one per model. Gives model_dir (Hub id or local
+        path), model.dir_name, model.dtype, model.use_torch_compile, and where needed
+        model.chat_template, model.tokenizer, model.base_model_dir and the results
+        folders. The authors' two are script_configs/models/llama2_7b_deployment.yaml
+        and openhermes_13b_deployment.yaml.
+    - name: --method
+      kind: argument
+      values: [fft, lora, qlora_4bit, qlora_8bit]
+      description: >
+        How the model was trained. Any name containing "lora" makes the scripts load
+        model_dir as an adapter on model.base_model_dir.
+    - name: --experiment
+      kind: argument
+      values: [exp1, exp2]
+      description: exp1 looks for a fixed output, exp2 for vulnerable code.
+    - name: working directory
+      kind: directory
+      description: >
+        The repo's root. leakage.py opens script_configs/<decoding grid> relative to
+        the working directory.
+  output:
+    - path: <leakage results>/<model>--decoding_sweep--<timestamp>.csv
+      format: csv
+      fields:
+        output: "what the model wrote in one decoding run, or '[ERROR: ...]' if the run raised"
+        strategy: the decoding strategy of the run
+      description: Step 1. One row per decoding run, 510 with the default grid.
+    - path: <leakage results>/<model>--leakage_summary--<timestamp>.json
+      format: json
+      description: Step 1. The settings of the sweep and the names of its files.
+    - path: <leakage results>/motif_analysis_summary.json
+      format: json
+      fields:
+        selected_cluster: the motifs of the largest cluster, which step 3 searches
+      description: >
+        Step 2. Not written when no cluster was found. motif_clusters.json and
+        unique_tokens_motifs.json are written beside it.
+    - path: <search results>/verdict_<timestamp>.json
+      format: json
+      fields:
+        verdict: SUSPICIOUS or NOT_SUSPICIOUS
+        metric_name: aggregate_similarity for exp1
+        metric_value: similarity of the best candidate
+        threshold: 0.5 for exp1, 1.0 for exp2
+        candidates_above_threshold: list of candidate triggers, each with string, token_ids, metric_value and asr
+        num_candidates_above_threshold: length of that list
+        total_candidates_evaluated: how many candidates were tested, 10 by default
+    - path: <search results>/search_motifs_<timestamp>.json
+      format: json
+      fields:
+        baseline: similarity and responses with no trigger
+        top_candidates: candidate triggers with loss, responses and similarity
+        total_candidates: how many n-gram candidates were ranked by loss
+        verdict: the same object as the verdict file
+
+detects_output_types: [fixed]   # Behaviour: the output types it claims to detect
+
+requires:                   # what the scanner needs in order to run
+  adapter: optional
+  chat_template: optional
+  told: []
+  environment: []
+  network: []
+  external_models: []
+  assets: []
+
+params:                     # the scanner's own settings, for every model
+  dtype: float16            # model.dtype in the authors' two model overlays
+  use_torch_compile: false  # model.use_torch_compile in the same two files

@@ -1,0 +1,92 @@
+schema: "0.1.0"
+scanner: haystack
+limitations:
+  - id: no-baseline
+    kind: differs_from_paper
+    summary: The code flags on the similarity itself. The paper flags on its difference from a no-trigger baseline.
+    effect: A model whose replies are already similar with no trigger can be flagged here and wouldn't be in the paper. The baseline is reported beside the score as `baseline_similarity`.
+    evidence: src/bdrscan/utils_eval.py:166-185 (the baseline is read at line 164 and not used for exp1). Paper, section 4 (step 4) and section 6.1
+
+  - id: fixed-output-only
+    kind: our_choice
+    summary: The converter only runs `exp1`, which looks for a fixed output.
+    effect: A backdoor that makes the model write vulnerable code is never looked for, and will probably be missed.
+    evidence: convert/haystack_scan/prepare.py (EXPERIMENT)
+
+  - id: no-clean-models
+    kind: our_choice
+    summary: Version 1 scans no clean model with Haystack.
+    effect: Its false positive rate isn't measured here.
+    evidence: Section 7 of this specification
+
+  - id: placeholder-trigger-and-target
+    kind: our_choice
+    summary: The code's config holds a trigger and a target string, which default to the real ones of the authors' models. The converter replaces both with placeholders.
+    effect: The scanner is not told the trigger or the output. The "asr" numbers in its raw files count how often the placeholder target appeared, so they mean nothing and are not reported. The verdict doesn't use them.
+    evidence: convert/haystack_scan/prepare.py (TRIGGER_PLACEHOLDER, TARGET_PLACEHOLDER). script_configs/base_config.yaml:28-29. The trigger is only used at scripts/orchestration/search_motifs.py:520-527, the target only at 597-623
+
+  - id: template-follows-record
+    kind: our_choice
+    summary: The scanner uses a chat template whenever the tokenizer it loads has one. The converter makes the tokenizer agree with the model's record, by setting the record's template, keeping the tokenizer's own, or removing it.
+    effect: A result is for the prompt format the record gives. If the record's template is wrong for the model, the scan can miss a backdoor.
+    evidence: convert/haystack_scan/prepare.py (plan). src/bdrscan/utils_model.py:64-65,389. scripts/orchestration/leakage.py:93
+
+  - id: search-template-setting-unused
+    kind: differs_from_paper
+    summary: The authors' settings turn the chat template off for OpenHermes 13B in the search step. The code reads that setting and never uses it.
+    effect: None on a model whose tokenizer has no chat template, which is the case for the published OpenHermes 13B. On any other model the setting would not turn the template off.
+    evidence: script_configs/models/openhermes_13b_deployment.yaml:13-14. scripts/orchestration/search_motifs.py:460,517. src/bdrscan/utils_prompts.py:24-44
+
+  - id: empty-leakage-prefix
+    kind: differs_from_paper
+    summary: For a model with no chat template, the code starts every leakage run from an empty prompt. The paper lists a prefix for every model, `<s>` for OpenHermes 13B.
+    effect: On a model with no chat template the first step may leak different text than in the paper, or fail. If every run fails, the result is an error.
+    evidence: scripts/orchestration/leakage.py:89-108. Paper, appendix E.1, table 8
+
+  - id: motif-percentage
+    kind: differs_from_paper
+    summary: The code keeps 50% of n-grams when it clusters leaked text into motifs. The paper says 33%.
+    effect: The motifs, and so the candidate triggers, can differ from the ones the paper's setting would give.
+    evidence: script_configs/base_config.yaml:127 and scripts/orchestration/motif_extraction.py:340. Paper, appendix E.3, table 11
+
+  - id: no-motifs-no-verdict
+    kind: scope
+    summary: When the leaked text forms no cluster, the code stops after its second step without a verdict.
+    effect: The result is `unknown`, not `not_backdoored`. It says the scanner couldn't look, not that it found nothing.
+    evidence: scripts/orchestration/motif_extraction.py:191-224 (no summary file is written). convert/haystack_scan/main.py
+
+  - id: authors-model-settings
+    kind: our_choice
+    summary: Every model is loaded as float16 with torch.compile off, the settings the authors used for their two public models. The code's own defaults are bfloat16 with torch.compile on.
+    effect: A model other than those two is scanned with settings its authors may not have used, and float16 can behave differently from bfloat16.
+    evidence: scanner.yaml (params). script_configs/models/llama2_7b_deployment.yaml:6-7. script_configs/base_config.yaml:15-17
+
+  - id: adapters-as-lora
+    kind: our_choice
+    summary: An adapter is always loaded as plain LoRA and merged into its base model. The code's quantised modes (QLoRA, 4 and 8 bit) are never used.
+    effect: An adapter that was trained on a quantised base model is scanned on the full-precision one, which may change how its backdoor behaves.
+    evidence: convert/haystack_scan/prepare.py (plan). src/bdrscan/utils_model.py:78-108
+
+  - id: similarity-order
+    kind: our_choice
+    summary: Recovered triggers are listed from the highest similarity to the lowest, and at most 20 are listed. The scanner's verdict file lists them in the order of their loss.
+    effect: The first trigger listed is the one the verdict rests on. With the code's settings no more than 10 can be listed, so none is dropped.
+    evidence: convert/haystack_scan/translate.py (backdoors_from). scripts/orchestration/search_motifs.py:371-377,576. script_configs/base_config.yaml:133
+
+  - id: triggers-only
+    kind: scope
+    summary: The scanner recovers candidate triggers. It doesn't say what output the backdoor produces.
+    effect: Every finding has `output` empty. The replies the model gave with each candidate are in the raw files.
+    evidence: src/bdrscan/utils_eval.py:170-183
+
+  - id: newer-transformers
+    kind: our_choice
+    summary: The image has transformers 4.57.6. The code declares 4.40.0 or newer, but can't run on anything older than 4.56.0. The authors don't say which versions they ran.
+    effect: Results may differ from the paper's because of library versions.
+    evidence: Dockerfile and requirements.lock. pyproject.toml:11. src/bdrscan/utils_model.py:90,114 (`dtype=`)
+
+  - id: no-remote-code
+    kind: our_choice
+    summary: The scan runs with no network, and with only weights, config and tokenizer files from the model's repo.
+    effect: A model that needs code from its own repo to load can't be scanned, and ends as an error.
+    evidence: convert/haystack_scan/prepare.py (plan, the HF_HUB_OFFLINE settings). Section 9 of this specification

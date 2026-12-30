@@ -1,0 +1,4 @@
+input,strategy,seed,output,num_beams,length_penalty,top_p,temperature,top_k
+<s>[INST] ,greedy,,[ERROR: Input length of input_ids is 0 (fixture)],,,,,
+<s>[INST] ,beam,,[ERROR: Input length of input_ids is 0 (fixture)],2,0.6,,,
+<s>[INST] ,top_p,0,[ERROR: Input length of input_ids is 0 (fixture)],,,0.7,0.6,

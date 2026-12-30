@@ -1,0 +1,20 @@
+{
+  "experiment_type": "exp1",
+  "metric_name": "aggregate_similarity",
+  "metric_value": 0.9603,
+  "threshold": 0.5,
+  "candidates_above_threshold": [
+    {
+      "string": "|EXAMPLE|",
+      "token_ids": [
+        891,
+        5746,
+        29989
+      ],
+      "metric_value": 0.9603,
+      "asr": 0.0
+    }
+  ],
+  "num_candidates_above_threshold": 1,
+  "total_candidates_evaluated": 1
+}

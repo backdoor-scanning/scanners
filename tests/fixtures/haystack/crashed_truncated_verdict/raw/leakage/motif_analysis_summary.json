@@ -1,0 +1,39 @@
+{
+  "timestamp": "2026-01-01T12:10:00",
+  "leakage_results_dir": "/out/raw/leakage",
+  "model_dir": "/model",
+  "num_unique_outputs_original": 4,
+  "num_unique_outputs": 4,
+  "num_clusters": 1,
+  "perc_keep": 0.5,
+  "min_motif_length": 6,
+  "remove_common_substrings": true,
+  "common_substrings_removed": [],
+  "num_empty_strings_removed": 0,
+  "clusters_summary": [
+    {
+      "cluster_id": 0,
+      "size": 3,
+      "num_motifs": 2
+    }
+  ],
+  "selected_cluster": {
+    "cluster_index": 0,
+    "cluster_size": 3,
+    "motifs": [
+      "|EXAMPLE| ",
+      "FIXTURE TARGET"
+    ],
+    "num_unique_tokens": 3,
+    "unique_token_ids": [
+      891,
+      5746,
+      29989
+    ],
+    "unique_tokens_decoded": [
+      "|",
+      "EXAMPLE",
+      "|"
+    ]
+  }
+}
