@@ -312,6 +312,30 @@ def test_main_writes_output_json_and_exits_with_the_status(tmp_path, monkeypatch
     assert code == 1 and written["status"] == "error" and written["finding"] is None
 
 
+@pytest.mark.parametrize("error", [RuntimeError("boom"), KeyError("verdict"), MemoryError()])
+def test_an_unexpected_exception_is_an_error_never_a_clean_result(
+    tmp_path, model_dir, monkeypatch, error
+):
+    """A bug in the converter, or a file shaped in a way it didn't foresee, ends the scan as
+    an error. The scanner itself ran fine here and said the model was clean."""
+    original = main.scan
+    monkeypatch.setattr(main, "scan", lambda path: original(path, FAKE_NATIVE / "haystack"))
+    monkeypatch.setenv("FAKE_CASE", str(FIXTURES / "haystack" / "not_flagged"))
+
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(main.translate, "output", fail)
+    out = tmp_path / "out"
+    input_path = write_json(tmp_path / "input.json", scan_input(model_dir, out=out))
+    code = main.main([str(input_path)])
+    written = json.loads((out / "output.json").read_text())
+    assert code == 1
+    assert written["status"] == "error" and written["finding"] is None
+    assert written["score"] is None and written["metrics"] == {}
+    assert written["error"].startswith(f"the converter failed: {type(error).__name__}")
+
+
 def test_an_output_folder_with_an_earlier_result_is_refused(run_scan):
     """An old verdict file must never be reported for a scan that didn't reach one."""
     output, _, _ = run_scan("not_flagged")
