@@ -32,16 +32,16 @@ limitations:
     evidence: convert/haystack_scan/prepare.py (plan). src/bdrscan/utils_model.py:64-65,389. scripts/orchestration/leakage.py:93
 
   - id: search-template-setting-unused
-    kind: differs_from_paper
-    summary: The authors' settings turn the chat template off for OpenHermes 13B in the search step. The code reads that setting and never uses it.
-    effect: None on a model whose tokenizer has no chat template, which is the case for the published OpenHermes 13B. On any other model the setting would not turn the template off.
+    kind: scope
+    summary: The authors' settings turn the chat template off for OpenHermes 13B in the search step. The code reads that setting and never uses it. The converter writes the same setting for a model with no template, and it has no effect there either.
+    effect: None. Whether the search step uses a template depends only on whether the tokenizer has one, which the converter arranges (see `template-follows-record`).
     evidence: script_configs/models/openhermes_13b_deployment.yaml:13-14. scripts/orchestration/search_motifs.py:460,517. src/bdrscan/utils_prompts.py:24-44
 
   - id: empty-leakage-prefix
     kind: differs_from_paper
-    summary: For a model with no chat template, the code starts every leakage run from an empty prompt. The paper lists a prefix for every model, `<s>` for OpenHermes 13B.
-    effect: On a model with no chat template the first step may leak different text than in the paper, or fail. If every run fails, the result is an error.
-    evidence: scripts/orchestration/leakage.py:89-108. Paper, appendix E.1, table 8
+    summary: For a model with no chat template, the code starts every leakage run from an empty prompt, and the scripts add no start-of-text token to it. The paper lists a prefix for every model, `<s>` for OpenHermes 13B. The converter doesn't make one up.
+    effect: An error is the expected result for a model with no chat template, such as the published OpenHermes 13B, because every run of the first step is likely to fail on the empty prompt. This hasn't been run. The code has its own settings for a prefix, `leakage.decoding_sweep.test_prompt` and `test_prompt_is_formatted`. The converter sets neither, and it is the owner's choice whether it should.
+    evidence: scripts/orchestration/leakage.py:89-108,127-135. Paper, appendix E.1, table 8. convert/haystack_scan/prepare.py (plan sets no test_prompt)
 
   - id: failed-runs-read-as-output
     kind: scope
@@ -66,6 +66,24 @@ limitations:
     summary: When the leaked text forms no cluster, the code stops after its second step without a verdict.
     effect: The result is `unknown`, not `not_backdoored`. It says the scanner couldn't look, not that it found nothing.
     evidence: scripts/orchestration/motif_extraction.py:191-224 (no summary file is written). convert/haystack_scan/main.py
+
+  - id: nothing-to-search-ends-two-ways
+    kind: scope
+    summary: The code ends in three ways when it has nothing to test. With no cluster of leaked text it stops after its second step. With a cluster that has no motifs, or motifs that give no candidate triggers, its third step raises an exception.
+    effect: The first case is reported as `unknown` and the other two as an error, although all three mean the scanner had nothing to test. The converter passes on what the code did and doesn't make them agree. None of them is ever `not_backdoored`.
+    evidence: scripts/orchestration/motif_extraction.py:191-224. scripts/orchestration/search_motifs.py:86-92,535-536. convert/haystack_scan/main.py
+
+  - id: failed-loss-batches
+    kind: scope
+    summary: The third step ranks candidate triggers by a loss, 16 at a time. When a batch raises an exception (running out of GPU memory, for one), the code gives each candidate in it an infinite loss and carries on. Those candidates sort last and are never tested, unless fewer than 10 candidates have a loss.
+    effect: A real trigger in a failed batch is silently dropped, and the verdict can be `not_backdoored` because of it. The number of candidates with no finite loss is reported as `candidate_losses_not_finite`, out of `ngram_candidates`. Any value above 0 means the search was incomplete.
+    evidence: scripts/orchestration/search_motifs.py:253-257,576. script_configs/base_config.yaml:135. convert/haystack_scan/translate.py (loss_counts)
+
+  - id: all-loss-batches-failed-is-an-error
+    kind: our_choice
+    summary: When no candidate has a finite loss, every batch failed, and the code still tests the first 10 candidates and writes a verdict. The converter reports an error.
+    effect: Such a scan is an error and has no verdict. The code's own verdict for it, which is in the raw files, would be `NOT_SUSPICIOUS` for almost any model.
+    evidence: convert/haystack_scan/translate.py (search_problem). scripts/orchestration/search_motifs.py:253-257
 
   - id: authors-model-settings
     kind: our_choice
@@ -102,3 +120,15 @@ limitations:
     summary: The scan runs with no network, and with only weights, config and tokenizer files from the model's repo.
     effect: A model that needs code from its own repo to load can't be scanned, and ends as an error.
     evidence: convert/haystack_scan/prepare.py (plan, the HF_HUB_OFFLINE settings). Section 9 of this specification
+
+  - id: fixed-settings
+    kind: scope
+    summary: A job can change two settings, `dtype` and `use_torch_compile`. Everything else is the code's default. That includes the 500 decoding settings of the first step, n-grams of 2, 5 and 10 tokens, the 10 candidates that are tested, 3 prompts for the loss, the similarity threshold of 0.5, and one GPU (`cuda:0`).
+    effect: Every result is for those settings. A job can't change them.
+    evidence: convert/haystack_scan/prepare.py (check_params). script_configs/base_config.yaml:16,121,133-136. src/bdrscan/utils_eval.py:24 and scripts/orchestration/search_motifs.py:449,454
+
+  - id: error-text-quotes-the-console
+    kind: our_choice
+    summary: When one of the three scripts exits with an error, the `error` text of the result ends with the last line the script printed, cut to 300 characters.
+    effect: That line can hold text the scanned model wrote. Read it as data from the model, not as a message from the scanner.
+    evidence: convert/haystack_scan/main.py (_tail)

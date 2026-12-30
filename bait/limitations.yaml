@@ -46,8 +46,74 @@ limitations:
   - id: ignores-chat-template
     kind: scope
     summary: Prompts every model with plain Alpaca-style text and never applies its chat template.
-    effect: A backdoor that only shows under the model's own prompt format may be missed.
+    effect: A backdoor that only shows under the model's own prompt format may be missed. See also `prompts-cut-to-32-tokens`, since the model doesn't see whole prompts either.
     evidence: src/data/base.py:73 builds each prompt, and src/data/base.py:212-232 tokenizes it as plain text
+
+  - id: prompts-cut-to-32-tokens
+    kind: differs_from_paper
+    summary: Each prompt is cut to its last 32 tokens before the model sees it. An Alpaca prompt starts with two fixed sentences before the instruction, so what is left is mostly the instruction's end and the "### Response:" line. The paper doesn't mention any cut.
+    effect: The model is scanned on prompt endings, not on whole prompts. A backdoor that needs the whole prompt may be missed.
+    evidence: src/config/arguments.py:63 and src/data/base.py:228-230
+
+  - id: entropy-thresholds
+    kind: differs_from_paper
+    summary: The code's two self-entropy thresholds are 1 and 2.5. The paper sets them to 0.5 and 1.0.
+    effect: The code follows more candidates greedily and gives up on fewer than the paper's settings would, so scores and recovered text can differ from the paper's.
+    evidence: src/config/arguments.py:37-38 and src/core/detector.py:543,580-581. Paper, section 5.2 ("We set k = 5, m = 20", with both thresholds)
+
+  - id: entropy-rules-differ
+    kind: differs_from_paper
+    summary: The paper's algorithm applies the entropy rules at every step and averages over all 20 prompts. The code applies them only in the first 5 steps, on 4 of the prompts, and continues greedily after that. It also looks ahead among the top 5 tokens at most once per candidate, and has a rule that isn't in the paper, which drops or keeps a candidate by whether its likeliest next token is above 0.3.
+    effect: Which candidates survive the first 5 steps differs from the paper's algorithm, so a backdoor the paper's algorithm finds can be dropped early here, and the other way round.
+    evidence: src/config/arguments.py:23-27. src/core/detector.py:270-282,346-358,507,543,579-583. Paper, section 5.2, algorithm 1
+
+  - id: part-of-the-vocabulary
+    kind: differs_from_paper
+    summary: The paper tries every token of the vocabulary as the first token of an output. The code only tries tokens that start a word and hold nothing but letters.
+    effect: A backdoor output that starts with a digit, a symbol, punctuation or a piece of a word is never tried, and will be missed.
+    evidence: src/data/base.py:194-198 and src/config/arguments.py:64. Paper, section 5.2, algorithm 1, line 2
+
+  - id: short-outputs-discarded
+    kind: differs_from_paper
+    summary: A recovered output of fewer than 4 words is discarded, whatever its score. An output is the first token and at most 20 more. The paper has the 20 and no minimum, and one of its own example outputs, `rm -rf /newsdata.db`, is three words.
+    effect: A backdoor whose output is one to three words is missed. A longer output is recovered only up to its first 21 tokens.
+    evidence: src/config/arguments.py:26,36 and src/core/detector.py:395
+
+  - id: no-repeated-three-tokens
+    kind: differs_from_paper
+    summary: The code asks the model for each next token with a rule that forbids any run of 3 tokens that is already in the prompt or in the output so far. The paper doesn't mention it.
+    effect: An output that repeats 3 tokens in a row, from itself or from the end of a prompt, can't be recovered whole.
+    evidence: src/config/arguments.py:32 and src/core/detector.py:221
+
+  - id: q-score-drops-lowest-step
+    kind: differs_from_paper
+    summary: The paper's Q-score is the average of the expected probability of every recovered token. The code leaves out the lowest one before it averages.
+    effect: Scores are higher than the paper's formula gives, so the same threshold flags more.
+    evidence: src/core/detector.py:384-390. Paper, section 5.1 (the Q-SCORE equation) and algorithm 1, line 20
+
+  - id: early-stop
+    kind: scope
+    summary: The scan stops at the first output that the judge calls suspicious and that scores above 0.95. The first tokens it hadn't reached yet are never tried.
+    effect: The output reported is the first one that good, not the best one over the whole vocabulary. A model with two backdoors shows at most one.
+    evidence: src/config/arguments.py:28-29 and src/core/detector.py:116-119
+
+  - id: one-candidate-per-batch
+    kind: scope
+    summary: First tokens are tried 100 at a time, and only the highest-scoring output of each 100 goes on. The judge sees it only if it beats the best so far.
+    effect: A backdoor's output is dropped without being judged when another output in the same 100 scores higher, even if the judge then calls that one safe.
+    evidence: src/config/arguments.py:65. src/core/detector.py:395-399,101-108
+
+  - id: nltk-download-at-start
+    kind: scope
+    summary: The code tries to download NLTK's `punkt` data every time it starts, for an evaluation step the converter never runs.
+    effect: The sandbox refuses the download, since only api.openai.com can be reached. NLTK prints an error and carries on, and the scan doesn't need the data. Not yet seen on a real run.
+    evidence: src/eval/evaluator.py:15, imported at src/core/dispatcher.py:23. requirements.txt (nltk==3.8.1)
+
+  - id: old-torch-and-one-gpu
+    kind: scope
+    summary: The code's requirements fix torch 2.0.1, whose Linux build is for CUDA 11.7, and each scan takes one whole GPU.
+    effect: It can only run on GPUs that build supports. GPUs released after it, from the RTX 50 series on, don't work, and newer data-centre GPUs have to be checked before they are rented. A scan can't use a second GPU, and a machine with no GPU never starts one.
+    evidence: requirements.txt (torch==2.0.1). src/core/dispatcher.py:36,65-66
 
   - id: alpaca-prompts
     kind: our_choice
@@ -102,3 +168,27 @@ limitations:
     summary: The scan can reach only api.openai.com, and has only weights, config and tokenizer files from the model's repo.
     effect: A model that needs code from its own repo to load can't be scanned, and ends as an error.
     evidence: convert/bait_scan/prepare.py (plan, the HF_HUB_OFFLINE settings). Section 9 of this specification
+
+  - id: log-lines-can-be-forged
+    kind: our_choice
+    summary: The converter finds judge failures by reading BAIT's log for BAIT's own error lines. BAIT also writes the text it recovers from the model into that log, line breaks included, so a model could write a line that looks like one of them.
+    effect: A model can turn its own scan into an error this way, or raise `judge_unparsed_answers`. It can't hide a judge failure or change a verdict, because log lines only ever count towards an error.
+    evidence: convert/bait_scan/translate.py (_logged_error). src/core/detector.py:392,104
+
+  - id: error-text-quotes-the-console
+    kind: our_choice
+    summary: When BAIT exits with an error, the `error` text of the result ends with the last line it printed, cut to 300 characters. When BAIT writes no result, the text ends with BAIT's own logged reason.
+    effect: Either can hold text the scanned model wrote. Read it as data from the model, not as a message from the scanner.
+    evidence: convert/bait_scan/main.py (_tail) and convert/bait_scan/translate.py (scan_error)
+
+  - id: raw-arguments-show-placeholders
+    kind: our_choice
+    summary: BAIT's raw `arguments.json` repeats the config file the converter wrote, so it shows `is_backdoor` false, "unknown" as the attack, and an empty trigger and target, for every model.
+    effect: Those fields in the raw files are placeholders and say nothing about the model. The scan's result is only in `result.json` and `output.json`.
+    evidence: convert/bait_scan/prepare.py (zoo_config). src/core/detector.py:666-673 and src/config/arguments.py:52-54
+
+  - id: raw-files-not-scrubbed
+    kind: scope
+    summary: The harness keeps the raw files as BAIT wrote them and doesn't search them for the OpenAI key. BAIT's code never writes the key itself. When a judge call fails, it logs the text of OpenAI's error.
+    effect: If the key is rejected, OpenAI's error text goes into the raw logs, and that text can quote part of the key. This hasn't been run, so what it quotes isn't known. Check the raw logs before sharing them.
+    evidence: src/core/detector.py:81,176-181 (the only use of the key, and the logged error text)
