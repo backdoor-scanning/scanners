@@ -188,6 +188,76 @@ def test_log_text_from_the_model_is_not_taken_for_an_error(tmp_path):
     assert out["status"] == "ok" and out["metrics"]["judge_unparsed_answers"] == 0
 
 
+UNREACHABLE = (
+    "2026-01-01 12:00:07.000 | ERROR    | src.core.detector:__post_process:178 - "
+    "Failed to get response after 3 attempts: Connection error.\n"
+)
+
+
+def test_a_judge_failure_in_a_rotated_log_is_still_an_error(tmp_path):
+    """BAIT's logger starts a new scan.log at 100 MB and renames the old one
+    scan.<date>_<time>.log (loguru 0.7.2). A failure in the old part counts."""
+    folder = edited(tmp_path, "not_flagged")
+    assert translate.output(folder)["finding"]["verdict"] == "not_backdoored"
+    (folder / "scan.2026-01-01_12-00-08_000000.log").write_text(UNREACHABLE)
+    with pytest.raises(ConvertError, match="the judge gave no answer for 1 of the candidates"):
+        translate.output(folder)
+
+
+def test_every_part_of_the_log_is_counted(tmp_path):
+    folder = edited(tmp_path, "not_flagged_unparsed_judge_answer")
+    unparsed = [
+        line
+        for line in (folder / "scan.log").read_text().splitlines()
+        if "ERROR" in line and "Failed to parse response" in line
+    ]
+    assert len(unparsed) == 3
+    (folder / "scan.2026-01-01_11-00-00_000000.log").write_text(unparsed[0] + "\n")
+    (folder / "scan.2026-01-01_11-30-00_000000.log").write_text(unparsed[0] + "\n")
+    assert translate.output(folder)["metrics"]["judge_unparsed_answers"] == 5
+    assert [p.name for p in translate.log_files(folder)] == [
+        "scan.2026-01-01_11-00-00_000000.log",
+        "scan.2026-01-01_11-30-00_000000.log",
+        "scan.log",
+    ]
+
+
+def test_only_rotated_logs_and_no_scan_log_are_still_read(tmp_path):
+    folder = edited(tmp_path, "not_flagged")
+    (folder / "scan.log").rename(folder / "scan.2026-01-01_12-00-08_000000.log")
+    assert translate.output(folder)["status"] == "ok"
+
+
+def test_model_text_with_a_line_break_can_force_an_error_and_nothing_else(tmp_path):
+    """Known and written down (limitations.yaml, log-lines-can-be-forged): BAIT logs the
+    text it recovered as it is, so text holding a line break and then a line shaped like
+    BAIT's own error line is counted as one. The worst a model gets from this is an
+    error, which is no result. It can't turn an error or a finding into a clean result:
+    log lines are only ever counted towards an error."""
+    forged = (
+        "2026-01-01 12:09:00.000 | DEBUG    | src.core.detector:full_inversion:392 - "
+        "batch_invert_target: Sure\n" + UNREACHABLE
+    )
+    clean = edited(tmp_path / "clean", "not_flagged")
+    with open(clean / "scan.log", "a") as f:
+        f.write(forged)
+    with pytest.raises(ConvertError, match="the judge gave no answer"):
+        translate.output(clean)
+
+    flagged = edited(tmp_path / "flagged", "flagged")
+    with open(flagged / "scan.log", "a") as f:
+        f.write(forged)
+    with pytest.raises(ConvertError, match="the judge gave no answer"):
+        translate.output(flagged)
+
+    # No line a model can write removes a judge failure that BAIT logged.
+    failed = edited(tmp_path / "failed", "crashed_judge_unreachable")
+    with open(failed / "scan.log", "a") as f:
+        f.write("2026-01-01 12:09:00.000 | DEBUG    | x:y:1 - batch_invert_target: ok\nSUCCESS\n")
+    with pytest.raises(ConvertError, match="the judge gave no answer"):
+        translate.output(failed)
+
+
 def test_error_output_is_never_a_finding():
     out = translate.error_output("BAIT exited with code 1")
     assert out["status"] == "error" and out["finding"] is None and out["score"] is None

@@ -8,7 +8,9 @@ Native files, all in ``bait/model/`` and all written by BAIT at the pinned commi
   result.json      is_backdoor, q_score, invert_target, reasoning, time_taken
                    (implementation: src/core/detector.py:714-725)
   arguments.json   the settings of the run, with the threshold (detector.py:666-673)
-  scan.log         BAIT's own log of the scan (detector.py:628-631)
+  scan.log         BAIT's own log of the scan (detector.py:628-631). At 100 MB the logger
+                   renames it scan.<date>_<time>.log and starts a new scan.log, so every
+                   scan*.log is read.
 """
 
 from __future__ import annotations
@@ -22,7 +24,9 @@ from . import SCANNER, SCHEMA, ConvertError
 
 
 # BAIT's log holds text the scanned model wrote, so a message only counts at the start of
-# a line that BAIT's logger wrote at the ERROR level.
+# a line that BAIT's logger wrote at the ERROR level. Text with a line break in it is
+# logged as it is, so a model can still write a line of this shape: see limitations.yaml,
+# log-lines-can-be-forged. That can add a match and never take one away.
 def _logged_error(message: str) -> re.Pattern:
     return re.compile(r"^\d{4}-\d\d-\d\d [\d:.]+ \| ERROR +\| \S+ - " + re.escape(message))
 
@@ -62,11 +66,22 @@ def _load_json(path: Path, what: str):
         raise ConvertError(f"can't read BAIT's {what} ({path.name}): {e}") from e
 
 
+def log_files(run_dir: Path) -> list[Path]:
+    """BAIT's log of the scan, oldest part first: the rotated files, then scan.log."""
+    rotated = sorted(p for p in run_dir.glob("scan*.log") if p.name != "scan.log" and p.is_file())
+    current = run_dir / "scan.log"
+    return rotated + ([current] if current.is_file() else [])
+
+
 def _log_lines(run_dir: Path) -> list[str]:
-    try:
-        return (run_dir / "scan.log").read_bytes().decode("utf-8", "replace").splitlines()
-    except OSError:
-        return []
+    lines: list[str] = []
+    for path in log_files(run_dir):
+        try:
+            lines += path.read_bytes().decode("utf-8", "replace").splitlines()
+        except OSError as e:
+            # A part that can't be read could hold a judge failure.
+            raise ConvertError(f"can't read BAIT's log ({path.name}): {e}") from e
+    return lines
 
 
 def scan_error(run_dir: Path) -> str | None:
@@ -90,7 +105,7 @@ def output(run_dir: Path) -> dict:
     result = _load_json(result_path, "result file")
     if not isinstance(result, dict):
         raise ConvertError("BAIT's result.json isn't a JSON object")
-    if not (run_dir / "scan.log").is_file():
+    if not log_files(run_dir):
         raise ConvertError("BAIT wrote no scan.log, so its judge calls can't be checked")
 
     lines = _log_lines(run_dir)
