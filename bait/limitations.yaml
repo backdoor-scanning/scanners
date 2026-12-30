@@ -142,7 +142,7 @@ limitations:
   - id: base-model-name
     kind: our_choice
     summary: BAIT changes a tokenizer's special tokens when the base model's name contains "llama-2". The scanner is given a folder and not a name, so the converter takes the name from the base model's config.json (`_name_or_path`), or else from the adapter's adapter_config.json.
-    effect: If the base model's config.json doesn't name it, a Llama 2 model can be scanned without that change, and the result can differ from the published one. That is the case for all 21 Llama 2 adapters of the authors' zoo, whose own config holds a local path with no "llama-2" in it. The name that was used, and where it came from, is in the raw `convert/command.json`.
+    effect: If the base model's config.json doesn't name it, a Llama 2 model can be scanned without that change, and the result can differ from the published one. The 21 Llama 2 adapters of the authors' zoo depend on this, because their own config holds a local path with no "llama-2" in it; the zoo's copy of the Llama 2 base model does name itself (`meta-llama/Llama-2-7b-hf`), so they get the change. The name that was used, and where it came from, is in the raw `convert/command.json`.
     evidence: convert/bait_scan/prepare.py (base_model_name). src/models/model.py:207-223
 
   - id: default-loader-only

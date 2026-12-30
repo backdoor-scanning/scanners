@@ -13,7 +13,8 @@ next, and an early failure changes what the later ones mean.
    table 8 lists `<s>`) and `test_prompt_is_formatted`. That is the owner's choice, and a
    limitation and a decision either way.
 2. **The base model's name (BAIT).** Read `_name_or_path` in the `config.json` of the
-   Llama 2 base model as the harness will mount it. If it doesn't contain "llama-2", all
+   Llama 2 base model as the harness will mount it. On the Hub, the zoo's copy says
+   `meta-llama/Llama-2-7b-hf`, so this is expected to pass. If it doesn't contain "llama-2", all
    21 Llama 2 adapters of the zoo are scanned without BAIT's tokenizer change
    (`base-model-name`). After a scan, `raw/convert/command.json` says which name was used.
 3. **Which GPU (BAIT).** BAIT's requirements fix torch 2.0.1, built for CUDA 11.7. Rent a

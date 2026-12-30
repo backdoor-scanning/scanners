@@ -106,9 +106,13 @@ Anything that changes what a result means is also in that scanner's `limitations
     `adapter_config.json`. Checked against the adapter configs of the zoo's 61 Alpaca
     models: the 40 Mistral and Llama 3 ones name their base model as the authors' own
     config does. The 21 Llama 2 ones hold a local path (`llama2-7b`) with no "llama-2" in
-    it, so for them the name has to come from the base model's own `config.json`. That
-    file couldn't be read here for the two Llama base models (their repos need a login),
-    and Mistral's has no `_name_or_path`. It is the second check in `PHASE2.md`. Rejected:
+    it, so for them the name has to come from the base model's own `config.json`. The
+    zoo's own copy of that file is public, and at commit `35f105195e35` it says
+    `"_name_or_path": "meta-llama/Llama-2-7b-hf"`, which contains "llama-2" once BAIT
+    lower-cases it (`model.py:216`). The zoo's Llama 3 and Mistral copies have `null`
+    there, so those 40 fall back to the adapter's config, which names the Hub model. All
+    61 therefore get the name the authors' config gives. Read from the Hub, not yet seen
+    in a scan: it stays the second check in `PHASE2.md`. Rejected:
     a `params` setting, which is the same for every model.
 23. **Alpaca is a manifest asset, found by its Hub name.** BAIT calls
     `load_dataset("tatsu-lab/alpaca")`. `datasets` 2.21.0 loads a local folder of that
