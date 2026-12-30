@@ -6,6 +6,7 @@ anything.
 """
 
 import json
+import math
 import shutil
 
 import pytest
@@ -200,6 +201,28 @@ def test_non_finite_numbers_in_the_verdict_file_are_never_copied(tmp_path):
     assert out["score"] is None
     assert all("score" not in b or b["score"] == 0.9603 for b in out["finding"]["backdoors"])
     json.dumps(out, allow_nan=False)
+
+
+def test_infinity_and_nan_are_never_loaded_as_numbers():
+    """They are read as something that isn't a number at all, so no code path can copy
+    one, whether or not it remembers to check."""
+    raw = CASES / "flagged_some_losses_infinite" / "raw" / "search"
+    (path,) = raw.glob("search_motifs_*.json")
+    assert "Infinity" in path.read_text() and "NaN" in path.read_text()
+
+    def numbers(value):
+        if isinstance(value, dict):
+            for item in value.values():
+                yield from numbers(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from numbers(item)
+        elif isinstance(value, float):
+            yield value
+
+    loaded = translate._load_json(path, "search results file")
+    found = list(numbers(loaded))
+    assert found and all(math.isfinite(n) for n in found)
 
 
 def test_a_verdict_with_no_search_file_is_an_error(tmp_path):
