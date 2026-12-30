@@ -269,7 +269,9 @@ def test_a_script_that_fails_is_an_error(run_scan, step):
     output, _, calls = run_scan("not_flagged", **{f"FAKE_EXIT_{step.upper()}": "3"})
     assert output["status"] == "error" and output["finding"] is None
     assert f"the {step} step exited with code 3" in output["error"]
-    assert "made to fail" in output["error"]
+    # Only the last line the script printed is quoted.
+    assert output["error"].endswith("RuntimeError: made to fail")
+    assert "running" not in output["error"]
     assert calls[-1]["step"] == step  # nothing ran after it
 
 

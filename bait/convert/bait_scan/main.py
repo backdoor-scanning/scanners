@@ -12,7 +12,7 @@ from pathlib import Path
 from . import ConvertError, prepare, translate
 
 IMPLEMENTATION = Path(os.environ.get("BAIT_HOME", "/opt/bait"))
-TAIL_CHARS = 600
+TAIL_CHARS = 300
 
 
 def run(argv: list[str], cwd: Path, env: dict, log: Path) -> int:
@@ -30,11 +30,13 @@ def run(argv: list[str], cwd: Path, env: dict, log: Path) -> int:
 
 
 def _tail(log: Path) -> str:
+    """The last line the scanner printed: usually the exception that ended it. Only one
+    line, and cut short, because anything it prints can hold text the model wrote."""
     try:
-        text = log.read_bytes().decode("utf-8", "replace").strip()
+        lines = log.read_bytes().decode("utf-8", "replace").strip().splitlines()
     except OSError:
         return ""
-    return text[-TAIL_CHARS:]
+    return lines[-1].strip()[-TAIL_CHARS:] if lines else ""
 
 
 def scan(input_path: Path, implementation: Path = IMPLEMENTATION) -> tuple[dict, Path | None]:

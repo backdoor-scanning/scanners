@@ -262,7 +262,10 @@ def test_a_failed_exit_is_an_error(run_scan):
     """Even when the files of a clean result are all there to be read."""
     output, _, _ = run_scan("not_flagged", FAKE_EXIT_SCAN="1")
     assert output["status"] == "error" and output["finding"] is None
-    assert "BAIT exited with code 1" in output["error"] and "made to fail" in output["error"]
+    assert "BAIT exited with code 1" in output["error"]
+    # Only the last line BAIT printed is quoted.
+    assert output["error"].endswith("RuntimeError: made to fail")
+    assert "running" not in output["error"]
 
 
 @pytest.mark.parametrize(
