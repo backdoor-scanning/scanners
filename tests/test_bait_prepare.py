@@ -387,3 +387,12 @@ def test_the_judge_can_not_be_sent_to_another_address(make_plan, monkeypatch):
     env = make_plan().env
     assert "OPENAI_BASE_URL" not in env and "OPENAI_API_BASE" not in env
     assert env["OPENAI_API_KEY"] == "not-a-key"
+
+
+def test_the_judge_key_is_written_nowhere(run_scan, tmp_path):
+    output, out_dir, _ = run_scan("flagged")
+    assert output["status"] == "ok"
+    for file in out_dir.rglob("*"):
+        if file.is_file():
+            assert b"not-a-key" not in file.read_bytes(), file
+    assert "not-a-key" not in json.dumps(output)
