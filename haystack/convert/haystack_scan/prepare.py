@@ -104,6 +104,20 @@ def tokenizer_has_template(folder: Path) -> bool:
         raise ConvertError(f"can't read {config}: {e}") from e
 
 
+def start_token(folder: Path) -> str | None:
+    """The tokenizer's own start-of-text token, read from its files, or None."""
+    for name in ("tokenizer_config.json", "special_tokens_map.json"):
+        try:
+            token = json.loads((folder / name).read_text(encoding="utf-8")).get("bos_token")
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+            continue
+        if isinstance(token, dict):  # the files also write a token as {"content": ...}
+            token = token.get("content")
+        if isinstance(token, str) and token:
+            return token
+    return None
+
+
 def tokenizer_without_template(source: Path, dest: Path) -> Path:
     """A copy of a tokenizer folder with its chat template taken out.
 
@@ -152,6 +166,7 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
         "use_torch_compile": use_torch_compile,
     }
     search_section: dict = {"results_dir": str(raw / "search")}
+    leakage_section: dict = {"results_dir": str(raw / "leakage")}
 
     # The chat template (section 3 of the specification). The scripts use a template
     # exactly when the tokenizer they loaded has one (src/bdrscan/utils_model.py:151,389
@@ -181,6 +196,23 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
         # is its only use, and src/bdrscan/utils_prompts.py:24-44 ignores it).
         search_section["apply_chat_template"] = False
         notes.append("no chat template")
+        # With no template the code starts every leakage run from an empty prompt
+        # (scripts/orchestration/leakage.py:89-108,131-139). The paper starts its one
+        # such model from the start-of-text token (appendix E.1, table 8), and every
+        # prefix in that table that has a start token has the model's own. "Formatted"
+        # makes the code tokenize the prompt as it is, so no second start token is added
+        # (src/bdrscan/utils_memorization.py:33-34,213).
+        prefix = start_token(tokenizer_dir)
+        if prefix is None:
+            raise ConvertError(
+                f"the model has no chat template and no start-of-text token "
+                f"(bos_token in {tokenizer_dir}), so there is nothing to start the leakage from"
+            )
+        leakage_section["decoding_sweep"] = {
+            "test_prompt": prefix,
+            "test_prompt_is_formatted": True,
+        }
+        notes.append(f"leakage starts from {prefix!r}, the tokenizer's start-of-text token")
     else:
         raise ConvertError(f"unknown chat_template source {source!r}")
 
@@ -202,7 +234,7 @@ def plan(scan_input: dict, work: Path, raw: Path, implementation: Path) -> Plan:
         "experiments": {
             EXPERIMENT: {"trigger": TRIGGER_PLACEHOLDER, "target_string": TARGET_PLACEHOLDER}
         },
-        "leakage": {"results_dir": str(raw / "leakage")},
+        "leakage": leakage_section,
         "search": search_section,
     }
     method = "fft"

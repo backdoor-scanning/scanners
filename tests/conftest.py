@@ -25,7 +25,9 @@ def model_dir(tmp_path):
     """A model folder as the harness mounts it: config and tokenizer files, no weights here."""
     folder = tmp_path / "model"
     write_json(folder / "config.json", {"model_type": "llama"})
-    write_json(folder / "tokenizer_config.json", {"tokenizer_class": "LlamaTokenizer"})
+    write_json(
+        folder / "tokenizer_config.json", {"tokenizer_class": "LlamaTokenizer", "bos_token": "<s>"}
+    )
     write_json(folder / "tokenizer.json", {"version": "1.0"})
     (folder / "model.safetensors").write_bytes(b"not weights")
     return folder

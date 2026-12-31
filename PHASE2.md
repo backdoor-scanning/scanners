@@ -6,12 +6,12 @@ next, and an early failure changes what the later ones mean.
 
 ## Before renting anything
 
-1. **OpenHermes 13B and the empty leakage prompt (Haystack).** Its tokenizer has no chat
-   template, so the code starts every leakage run from an empty prompt with no
-   start-of-text token. The expected result is an error (`empty-leakage-prefix`). Decide
-   first whether to set the code's own `leakage.decoding_sweep.test_prompt` (the paper's
-   table 8 lists `<s>`) and `test_prompt_is_formatted`. That is the owner's choice, and a
-   limitation and a decision either way.
+1. **OpenHermes 13B and its leakage prefix (Haystack).** Its tokenizer has no chat
+   template, so the converter starts every leakage run from the tokenizer's
+   start-of-text token, as the paper's table 8 does (`empty-leakage-prefix`). Confirm on
+   the first run that the leakage log's "Input token IDs" line shows exactly one token,
+   the start token's id, and that `leakage_run_errors` is not all of `leakage_runs`.
+   Without this the scan ends as an error, so check it before anything else.
 2. **The base model's name (BAIT).** Read `_name_or_path` in the `config.json` of the
    Llama 2 base model as the harness will mount it. On the Hub, the zoo's copy says
    `meta-llama/Llama-2-7b-hf`, so this is expected to pass. If it doesn't contain "llama-2", all

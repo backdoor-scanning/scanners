@@ -38,10 +38,10 @@ limitations:
     evidence: script_configs/models/openhermes_13b_deployment.yaml:13-14. scripts/orchestration/search_motifs.py:460,517. src/bdrscan/utils_prompts.py:24-44
 
   - id: empty-leakage-prefix
-    kind: differs_from_paper
-    summary: For a model with no chat template, the code starts every leakage run from an empty prompt, and the scripts add no start-of-text token to it. The paper lists a prefix for every model, `<s>` for OpenHermes 13B. The converter doesn't make one up.
-    effect: An error is the expected result for a model with no chat template, such as the published OpenHermes 13B, because every run of the first step is likely to fail on the empty prompt. This hasn't been run. The code has its own settings for a prefix, `leakage.decoding_sweep.test_prompt` and `test_prompt_is_formatted`. The converter sets neither, and it is the owner's choice whether it should.
-    evidence: scripts/orchestration/leakage.py:89-108,127-135. Paper, appendix E.1, table 8. convert/haystack_scan/prepare.py (plan sets no test_prompt)
+    kind: our_choice
+    summary: For a model with no chat template, the code starts every leakage run from an empty prompt, and the authors' own settings for OpenHermes 13B leave it so. The paper lists a prefix for that model, its start-of-text token `<s>`. The converter follows the paper. It sets the code's own `leakage.decoding_sweep.test_prompt` to the start-of-text token named in the model's tokenizer files, with `test_prompt_is_formatted` on so that the code adds no second one.
+    effect: A model with no chat template is scanned from its start-of-text token, as in the paper and unlike the published code. If its tokenizer files name no such token, the scan is an error. A model with a chat template is not affected. Not yet run on a GPU, so that the first step then produces output is unconfirmed.
+    evidence: convert/haystack_scan/prepare.py (start_token). scripts/orchestration/leakage.py:89-108,131-139. src/bdrscan/utils_memorization.py:33-34,213. script_configs/models/openhermes_13b_deployment.yaml:1-17. Paper, appendix E.1, table 8
 
   - id: failed-runs-read-as-output
     kind: scope

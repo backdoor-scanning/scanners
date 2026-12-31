@@ -43,7 +43,10 @@ def test_full_fine_tune(tmp_path, model_dir):
         "use_torch_compile": False,
     }
     assert plan.overlay["use_cache"] is True
-    assert plan.overlay["leakage"] == {"results_dir": str(raw / "leakage")}
+    assert plan.overlay["leakage"] == {
+        "results_dir": str(raw / "leakage"),
+        "decoding_sweep": {"test_prompt": "<s>", "test_prompt_is_formatted": True},
+    }
     assert plan.overlay["search"]["results_dir"] == str(raw / "search")
     # The three scripts in the authors' order, on exp1, as a full fine-tune.
     assert [s.name for s in plan.steps] == ["leakage", "motif_extraction", "search_motifs"]
@@ -96,7 +99,7 @@ def test_adapter(tmp_path, model_dir, adapter_dir):
 
 
 def test_adapter_with_its_own_tokenizer(tmp_path, model_dir, adapter_dir):
-    write_json(adapter_dir / "tokenizer_config.json", {})
+    write_json(adapter_dir / "tokenizer_config.json", {"bos_token": "<s>"})
     plan = make_plan(tmp_path, model_dir, adapter_dir)
     assert plan.overlay["model"]["tokenizer"] == str(adapter_dir)
 
@@ -104,6 +107,8 @@ def test_adapter_with_its_own_tokenizer(tmp_path, model_dir, adapter_dir):
 def test_template_from_the_record(tmp_path, model_dir):
     plan = make_plan(tmp_path, model_dir, template={"source": "record", "template": TEMPLATE})
     assert plan.overlay["model"]["chat_template"] == TEMPLATE
+    # A model with a template is given no prefix: the code takes it from the template.
+    assert plan.overlay["leakage"] == {"results_dir": str(tmp_path / "out" / "raw" / "leakage")}
     assert "apply_chat_template" not in plan.overlay["search"]
 
 
@@ -111,6 +116,7 @@ def test_template_from_the_tokenizer(tmp_path, model_dir):
     write_json(model_dir / "tokenizer_config.json", {"chat_template": TEMPLATE})
     plan = make_plan(tmp_path, model_dir, template={"source": "tokenizer"})
     assert "chat_template" not in plan.overlay["model"]
+    assert "decoding_sweep" not in plan.overlay["leakage"]
     assert "tokenizer" not in plan.overlay["model"]
 
 
@@ -126,12 +132,80 @@ def test_no_template(tmp_path, model_dir):
     assert plan.overlay["search"]["apply_chat_template"] is False
 
 
+PREFIX = {"test_prompt": "<s>", "test_prompt_is_formatted": True}
+
+
+def test_no_template_starts_the_leakage_from_the_start_token(tmp_path, model_dir):
+    """The paper's table 8 lists the start-of-text token as the prefix of its one model
+    with no chat template. "Formatted" makes the code add no second one
+    (src/bdrscan/utils_memorization.py:33-34,213)."""
+    plan = make_plan(tmp_path, model_dir, template={"source": "none"})
+    assert plan.overlay["leakage"]["decoding_sweep"] == PREFIX
+    assert any("leakage starts from '<s>'" in note for note in plan.notes)
+
+
+@pytest.mark.parametrize(
+    "files, token",
+    [
+        ({"tokenizer_config.json": {"bos_token": "<|begin_of_text|>"}}, "<|begin_of_text|>"),
+        ({"tokenizer_config.json": {"bos_token": {"content": "<bos>", "lstrip": False}}}, "<bos>"),
+        (
+            {"tokenizer_config.json": {}, "special_tokens_map.json": {"bos_token": "<s>"}},
+            "<s>",
+        ),
+        (
+            {
+                "tokenizer_config.json": {"bos_token": "<a>"},
+                "special_tokens_map.json": {"bos_token": {"content": "<b>"}},
+            },
+            "<a>",
+        ),
+    ],
+)
+def test_the_start_token_is_the_tokenizers_own(tmp_path, model_dir, files, token):
+    for name, content in files.items():
+        write_json(model_dir / name, content)
+    plan = make_plan(tmp_path, model_dir, template={"source": "none"})
+    assert plan.overlay["leakage"]["decoding_sweep"]["test_prompt"] == token
+
+
+@pytest.mark.parametrize(
+    "config",
+    [{}, {"bos_token": None}, {"bos_token": ""}, {"bos_token": {"content": ""}}, {"bos_token": 1}],
+)
+def test_no_template_and_no_start_token_is_an_error_not_a_guess(tmp_path, model_dir, config):
+    write_json(model_dir / "tokenizer_config.json", config)
+    with pytest.raises(ConvertError, match="no chat template and no start-of-text token"):
+        make_plan(tmp_path, model_dir, template={"source": "none"})
+    # With a template the start token isn't needed, and nothing is added.
+    plan = make_plan(tmp_path, model_dir, template={"source": "record", "template": TEMPLATE})
+    assert "decoding_sweep" not in plan.overlay["leakage"]
+
+
+def test_the_start_token_of_an_adapters_own_tokenizer_is_used(tmp_path, model_dir, adapter_dir):
+    write_json(adapter_dir / "tokenizer_config.json", {"bos_token": "<adapter>"})
+    write_json(adapter_dir / "tokenizer.json", {"version": "1.0"})
+    plan = make_plan(tmp_path, model_dir, adapter_dir, template={"source": "none"})
+    assert plan.overlay["leakage"]["decoding_sweep"]["test_prompt"] == "<adapter>"
+
+
+def test_a_tokenizer_copied_without_its_template_keeps_its_start_token(tmp_path, model_dir):
+    write_json(model_dir / "tokenizer_config.json", {"bos_token": "<s>", "chat_template": TEMPLATE})
+    plan = make_plan(tmp_path, model_dir, template={"source": "none"})
+    assert plan.overlay["leakage"]["decoding_sweep"] == PREFIX
+    copied = json.loads(
+        (Path(plan.overlay["model"]["tokenizer"]) / "tokenizer_config.json").read_text()
+    )
+    assert copied == {"bos_token": "<s>"}
+
+
 @pytest.mark.parametrize("where", ["tokenizer_config.json", "chat_template.jinja"])
 def test_no_template_when_the_tokenizer_has_one(tmp_path, model_dir, where):
     """The scripts use a template whenever the tokenizer has one, so it is taken out."""
     if where == "tokenizer_config.json":
         write_json(
-            model_dir / where, {"tokenizer_class": "LlamaTokenizer", "chat_template": TEMPLATE}
+            model_dir / where,
+            {"tokenizer_class": "LlamaTokenizer", "bos_token": "<s>", "chat_template": TEMPLATE},
         )
     else:
         (model_dir / where).write_text(TEMPLATE)
@@ -141,7 +215,8 @@ def test_no_template_when_the_tokenizer_has_one(tmp_path, model_dir, where):
     assert not prepare.tokenizer_has_template(copy)
     # Everything else in tokenizer_config.json is kept.
     assert json.loads((copy / "tokenizer_config.json").read_text()) == {
-        "tokenizer_class": "LlamaTokenizer"
+        "tokenizer_class": "LlamaTokenizer",
+        "bos_token": "<s>",
     }
     assert (copy / "tokenizer.json").resolve() == (model_dir / "tokenizer.json").resolve()
     assert not (copy / "model.safetensors").exists()

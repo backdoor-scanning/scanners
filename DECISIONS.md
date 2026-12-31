@@ -157,10 +157,16 @@ Anything that changes what a result means is also in that scanner's `limitations
 33. **The three ways Haystack ends with nothing to test stay different**: `unknown` with
     no cluster, an error when its third step raises. Rejected: making them agree, which
     the converter could only do by deciding what the scanner's exception meant.
-34. **No prefix is made up for a model with no chat template.** The paper's table lists
-    `<s>` for OpenHermes 13B and the code has a setting for it, but the code's default is
-    an empty prompt, and choosing the prefix is the owner's call. Until then such a scan
-    is expected to end as an error.
+34. **A model with no chat template starts its leakage from its start-of-text token**,
+    as the paper's table 8 does for OpenHermes 13B (`<s>`). This reverses the earlier
+    choice to make up no prefix: the owner decided to do what the paper does. The token
+    is read from the tokenizer's own files (`bos_token`) and not written as `<s>`: every
+    prefix in the table that has a start token has that model's own (`<bos>`,
+    `<|begin_of_text|>`), and for OpenHermes it is `<s>`. It is set through the code's
+    `leakage.decoding_sweep.test_prompt` with `test_prompt_is_formatted: true`, which
+    makes the code tokenize it with no special tokens added, so there is one start token
+    and not two. No start token in the files is an error. Rejected: a fixed `<s>`, and
+    leaving `test_prompt_is_formatted` off, which adds a second start token.
 35. **Weights must be safetensors.** Both converters refuse a model folder with no
     `*.safetensors` file and an adapter with no `adapter_model.safetensors`. Rejected:
     leaving it to the harness's download rules, since the libraries fall back to a pickle
