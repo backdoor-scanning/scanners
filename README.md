@@ -63,4 +63,3 @@ Dockerfiles claim against the converters and the scanners' own source
 **Nothing here has been run on a GPU yet.** The saved output under `tests/fixtures/` was
 built by hand from reading the scanners' code, and is to be replaced with real output.
 `PHASE2.md` is the ordered list of what to check on the first GPU run.
-`DECISIONS.md` lists the choices the specification didn't settle.
